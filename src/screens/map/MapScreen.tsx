@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -12,26 +12,30 @@ import MapView, { type Region } from "react-native-maps";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
+import GorhomBottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { Image } from "expo-image";
 import type { CompositeNavigationProp } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
-import AppButton from "../../components/common/AppButton";
 import AppText from "../../components/common/AppText";
-import BlurSurface from "../../components/common/BlurSurface";
-import BottomSheetWrapper from "../../components/common/BottomSheetWrapper";
-import Chip from "../../components/common/Chip";
-import EmptyState from "../../components/common/EmptyState";
-import FloatingButton from "../../components/common/FloatingButton";
 import MemoryBubbleMarker from "../../components/map/MemoryBubbleMarker";
 import PulsingLocationMarker from "../../components/map/PulsingLocationMarker";
 import StoryViewerModal from "../../components/map/StoryViewerModal";
-
-import { CATEGORIES, CATEGORY_COLORS, CATEGORY_ICONS } from "../../constants/categories";
+import {
+  BottomSheet,
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  TextField,
+} from "../../components/ui";
+import {
+  CATEGORIES,
+  CATEGORY_COLORS,
+  CATEGORY_ICONS,
+} from "../../constants/categories";
 import { DARK_MAP_STYLE, LIGHT_MAP_STYLE } from "../../constants/mapStyles";
-import { RADIUS, SHADOWS } from "../../constants/theme";
 import { useTheme } from "../../context/ThemeContext";
 import { getLocatedMemoriesWithPhotos } from "../../database/repositories/memoryRepository";
 import type {
@@ -55,16 +59,33 @@ const DEFAULT_REGION: Region = {
   longitudeDelta: 25,
 };
 
-const PEEK_CARD_WIDTH = 248;
+function formatCoordinates(lat: number, lng: number): string {
+  const latDir = lat >= 0 ? "N" : "S";
+  const lngDir = lng >= 0 ? "E" : "W";
+  return `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lng).toFixed(4)}° ${lngDir}`;
+}
+
+function formatMemoryDate(dateString: string): string {
+  const [year, month, day] = dateString.split("-").map(Number);
+  if (!year || !month || !day) {
+    return dateString;
+  }
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+  });
+}
 
 export default function MapScreen() {
-  const { mode, theme } = useTheme();
+  const { colors, isDark, mode, radius, shadows, spacing, toggleTheme } =
+    useTheme();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const navigation = useNavigation<MapNavigationProp>();
 
   const mapRef = useRef<MapView>(null);
-  const sheetRef = useRef<BottomSheet>(null);
-  const peekListRef = useRef<any>(null);
+  const sheetRef = useRef<GorhomBottomSheet>(null);
 
   const [memories, setMemories] = useState<TimelineMemory[]>([]);
   const [selectedMemoryId, setSelectedMemoryId] = useState<string | null>(null);
@@ -76,7 +97,6 @@ export default function MapScreen() {
   const [selectedCategories, setSelectedCategories] = useState<
     MemoryCategory[]
   >([]);
-  const [showFilters, setShowFilters] = useState(false);
 
   const [userLocation, setUserLocation] = useState<{
     latitude: number;
@@ -113,7 +133,7 @@ export default function MapScreen() {
 
         if (isMapReady) {
           mapRef.current?.animateCamera(
-            { center: coord, pitch: 25, zoom: 13 },
+            { center: coord, pitch: 20, zoom: 13 },
             { duration: 750 },
           );
         }
@@ -138,7 +158,10 @@ export default function MapScreen() {
       });
 
       setMemories(result);
-      if (result.length > 0 && !selectedMemoryId) {
+      if (
+        result.length > 0 &&
+        (!selectedMemoryId || !result.some((m) => m.id === selectedMemoryId))
+      ) {
         setSelectedMemoryId(result[0].id);
       }
     } catch (err) {
@@ -161,6 +184,14 @@ export default function MapScreen() {
     [memories, region],
   );
 
+  const selectedMemory = useMemo(
+    () =>
+      memories.find((item) => item.id === selectedMemoryId) ??
+      memories[0] ??
+      null,
+    [memories, selectedMemoryId],
+  );
+
   const focusMemoryOnMap = useCallback((memory: TimelineMemory) => {
     if (memory.latitude === null || memory.longitude === null) {
       return;
@@ -173,7 +204,7 @@ export default function MapScreen() {
           latitude: memory.latitude,
           longitude: memory.longitude,
         },
-        pitch: 25,
+        pitch: 20,
       },
       { duration: 450 },
     );
@@ -185,14 +216,10 @@ export default function MapScreen() {
     if (!cluster.isCluster) {
       const memory = cluster.memories[0];
       focusMemoryOnMap(memory);
-      const idx = memories.findIndex((m) => m.id === memory.id);
-      if (idx >= 0 && sheetIndex === 0) {
-        peekListRef.current?.scrollToIndex?.({ index: idx, animated: true });
-      }
       return;
     }
 
-    // If zoomed out, zoom closer into the cluster; if already close, launch Story Mode!
+    // Zoom into cluster if far out; otherwise launch Story mode
     if (region.latitudeDelta > 0.03) {
       const zoomedRegion: Region = {
         latitude: cluster.coordinate.latitude,
@@ -216,9 +243,11 @@ export default function MapScreen() {
     );
   };
 
+  const recenterBottomOffset = Math.round(windowHeight * 0.34);
+
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* FULL-SCREEN MAP BEHIND FLOATING CONTROLS & TAB BAR */}
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
+      {/* Full-Screen Interactive Map */}
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
@@ -248,306 +277,371 @@ export default function MapScreen() {
         ))}
       </MapView>
 
-      {/* FLOATING TOP SEARCH + CONTROLS */}
+      {/* Floating Top Search & Filter Overlay (Stitch interactive_memory_map) */}
       <View
         pointerEvents="box-none"
         style={[
           styles.floatingTop,
-          { paddingTop: Math.max(insets.top, 10) + 6 },
+          {
+            paddingTop: Math.max(insets.top, spacing.gutterSm) + spacing.gutterXs,
+            paddingHorizontal: spacing.pageMargin,
+            gap: spacing.gutterSm,
+          },
         ]}
       >
-        <View style={styles.topRow}>
-          <BlurSurface intensity={75} style={[styles.searchPill, SHADOWS.floating]}>
-            <View style={styles.searchInner}>
-              <Ionicons
-                name="search-outline"
-                size={18}
-                color={theme.onSurfaceVariant}
-              />
-              <TextInput
-                value={searchText}
-                onChangeText={setSearchText}
-                placeholder="Search places & memories..."
-                placeholderTextColor={theme.onSurfaceVariant}
-                style={[styles.searchInput, { color: theme.onSurface }]}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              {searchText ? (
-                <Pressable
-                  onPress={() => setSearchText("")}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear map search"
-                  style={styles.clearIconBtn}
-                >
-                  <Ionicons
-                    name="close-circle"
-                    size={18}
-                    color={theme.onSurfaceVariant}
-                  />
-                </Pressable>
-              ) : null}
-            </View>
-          </BlurSurface>
+        <View style={[styles.topRow, { gap: spacing.gutterSm }]}>
+          <View style={styles.searchPillFlex}>
+            <TextField
+              variant="search"
+              value={searchText}
+              onChangeText={setSearchText}
+              placeholder="Jump to place or region..."
+              autoCapitalize="none"
+              autoCorrect={false}
+              trailingIcon={searchText ? "close" : undefined}
+              trailingIconLabel="Clear map search"
+              onPressTrailingIcon={() => setSearchText("")}
+              containerStyle={shadows.md}
+            />
+          </View>
 
-          <FloatingButton
-            icon="options-outline"
-            accessibilityLabel="Filter map categories"
-            active={showFilters || selectedCategories.length > 0}
-            onPress={() => setShowFilters((prev) => !prev)}
-          />
-
-          <FloatingButton
-            icon="locate"
-            accessibilityLabel="Center on my location"
-            onPress={() => {
-              if (userLocation) {
-                mapRef.current?.animateCamera(
-                  { center: userLocation, pitch: 25, zoom: 14 },
-                  { duration: 600 },
-                );
-              }
-            }}
+          <Button
+            variant="icon"
+            icon={isDark ? "sunny-outline" : "moon-outline"}
+            accessibilityLabel={
+              isDark ? "Switch to light theme" : "Switch to dark theme"
+            }
+            onPress={toggleTheme}
+            style={shadows.md}
           />
         </View>
 
-        {showFilters ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterChipsRow}
-          >
-            <Chip
-              label="All"
-              selected={selectedCategories.length === 0}
-              onPress={() => setSelectedCategories([])}
-            />
-            {CATEGORIES.map((category) => (
-              <Chip
-                key={category}
-                label={category}
-                dotColor={CATEGORY_COLORS[category]}
-                selected={selectedCategories.includes(category)}
-                onPress={() => toggleCategory(category)}
-              />
-            ))}
-          </ScrollView>
-        ) : null}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[styles.filterChipsRow, { gap: spacing.gutterSm }]}
+        >
+          <Chip
+            label={`All pins (${memories.length})`}
+            selected={selectedCategories.length === 0}
+            onPress={() => setSelectedCategories([])}
+            style={shadows.sm}
+          />
 
-        {memories.length > 1 ? (
-          <View style={styles.storyRow}>
-            <FloatingButton
-              icon="play-circle-outline"
+          {CATEGORIES.map((category) => (
+            <Chip
+              key={category}
+              label={category}
+              iconColor={CATEGORY_COLORS[category]}
+              selected={selectedCategories.includes(category)}
+              onPress={() => toggleCategory(category)}
+              style={shadows.sm}
+            />
+          ))}
+
+          {memories.length > 1 ? (
+            <Chip
               label={`Story (${memories.length})`}
-              accessibilityLabel="Play story of visible memories"
+              icon="play-circle-outline"
+              iconColor={colors.primary}
               onPress={() => {
                 setStoryMemories(memories);
                 setStoryVisible(true);
               }}
+              style={shadows.sm}
             />
-          </View>
-        ) : null}
+          ) : null}
+        </ScrollView>
       </View>
 
+      {/* GPS Recenter Floating Control */}
+      {sheetIndex === 0 ? (
+        <Button
+          variant="icon"
+          icon="locate"
+          accessibilityLabel="Center map on current GPS location"
+          onPress={() => {
+            void triggerImpactHaptic("light");
+            if (userLocation) {
+              mapRef.current?.animateCamera(
+                { center: userLocation, pitch: 20, zoom: 14 },
+                { duration: 600 },
+              );
+            } else if (
+              selectedMemory?.latitude !== null &&
+              selectedMemory?.longitude !== null &&
+              selectedMemory
+            ) {
+              focusMemoryOnMap(selectedMemory);
+            }
+          }}
+          style={[
+            styles.recenterButton,
+            shadows.md,
+            {
+              right: spacing.pageMargin,
+              bottom: recenterBottomOffset,
+            },
+          ]}
+        />
+      ) : null}
+
+      {/* Loading Indicator */}
       {isLoading ? (
         <View style={styles.centerOverlay} pointerEvents="none">
-          <BlurSurface intensity={70} style={styles.loadingPill}>
-            <View style={styles.loadingInner}>
-              <ActivityIndicator size="small" color={theme.primary} />
-              <AppText variant="labelLarge">Loading map...</AppText>
-            </View>
-          </BlurSurface>
+          <Card
+            variant="elevated"
+            style={[styles.loadingCard, { borderRadius: radius.full }]}
+          >
+            <ActivityIndicator size="small" color={colors.primary} />
+            <AppText variant="labelLg">Loading map...</AppText>
+          </Card>
         </View>
       ) : null}
 
+      {/* Error Overlay */}
       {!isLoading && error !== "" ? (
         <View style={styles.centerOverlay}>
-          <BlurSurface intensity={80} style={styles.errorCard}>
-            <View style={styles.errorInner}>
-              <AppText color={theme.error}>{error}</AppText>
-              <AppButton title="Retry" onPress={() => void loadMemories()} />
-            </View>
-          </BlurSurface>
+          <Card variant="elevated" style={{ gap: spacing.gutterMd }}>
+            <AppText variant="bodyMd" color={colors.error}>
+              {error}
+            </AppText>
+            <Button
+              variant="secondary"
+              title="Retry"
+              onPress={() => void loadMemories()}
+            />
+          </Card>
         </View>
       ) : null}
 
-      {/* SNAP MAP BOTTOM SHEET (PEEK / HALF / FULL) */}
-      <BottomSheetWrapper
+      {/* Material 3 Preview Bottom Sheet */}
+      <BottomSheet
         ref={sheetRef}
         index={0}
-        snapPoints={["24%", "50%", "84%"]}
+        snapPoints={["33%", "58%", "86%"]}
         onChange={(index) => setSheetIndex(index)}
       >
-        <View style={styles.sheetHeader}>
-          <AppText variant="titleMedium">
-            {memories.length} Pinned Memor{memories.length === 1 ? "y" : "ies"}
-          </AppText>
-          <AppText variant="caption" color={theme.onSurfaceVariant}>
-            {sheetIndex === 0 ? "Swipe cards or drag up" : "Tap to open"}
-          </AppText>
-        </View>
-
         {memories.length === 0 ? (
-          <EmptyState
-            icon="map-outline"
-            accentIcon="location-outline"
-            title="No pinned memories yet"
-            description="Add a GPS or map location to a memory to see photo bubbles here."
-            actionLabel="Add Memory"
-            onAction={() => navigation.navigate("AddMemory")}
-          />
-        ) : sheetIndex === 0 ? (
-          <BottomSheetFlatList
-            ref={peekListRef}
-            data={memories}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            snapToInterval={PEEK_CARD_WIDTH + 10}
-            keyExtractor={(item: TimelineMemory) => item.id}
-            contentContainerStyle={styles.peekList}
-            onMomentumScrollEnd={(event: any) => {
-              const offsetX = event.nativeEvent.contentOffset.x;
-              const idx = Math.round(offsetX / (PEEK_CARD_WIDTH + 10));
-              const target = memories[idx];
-              if (target) {
-                focusMemoryOnMap(target);
-              }
-            }}
-            renderItem={({ item }: { item: TimelineMemory }) => {
-              const isSelected = item.id === selectedMemoryId;
-              const thumb = item.cover_thumbnail_path || item.cover_photo_path;
-
-              return (
-                <Pressable
-                  onPress={() =>
-                    navigation.navigate("MemoryViewer", {
-                      memoryId: item.id,
-                      initialPhotoIndex: 0,
-                    })
-                  }
-                  style={[
-                    styles.peekCard,
-                    {
-                      backgroundColor: theme.surfaceContainer,
-                      borderColor: isSelected
-                        ? theme.primary
-                        : theme.outlineVariant,
-                    },
-                  ]}
-                >
-                  {thumb ? (
-                    <Image
-                      source={{ uri: thumb }}
-                      contentFit="cover"
-                      cachePolicy="memory-disk"
-                      style={styles.peekThumb}
-                    />
-                  ) : (
-                    <View
-                      style={[
-                        styles.peekThumbFallback,
-                        { backgroundColor: CATEGORY_COLORS[item.category] },
-                      ]}
-                    >
-                      <Ionicons
-                        name={CATEGORY_ICONS[item.category]}
-                        size={22}
-                        color="#FFFFFF"
-                      />
-                    </View>
-                  )}
-
-                  <View style={styles.peekMeta}>
-                    <AppText variant="labelLarge" numberOfLines={1}>
-                      {item.title}
-                    </AppText>
-                    <AppText variant="caption" color={theme.onSurfaceVariant}>
-                      {item.memory_date} · {item.category}
-                    </AppText>
-                  </View>
-                </Pressable>
-              );
-            }}
-          />
+          <View style={{ paddingHorizontal: spacing.pageMargin }}>
+            <EmptyState
+              icon="map-outline"
+              title="No pinned memories yet"
+              description="Add a GPS or map location to a memory to see pins here."
+              actionLabel="Add memory"
+              onAction={() => navigation.navigate("AddMemory")}
+            />
+          </View>
         ) : (
-          <BottomSheetFlatList
-            data={memories}
-            keyExtractor={(item: TimelineMemory) => item.id}
-            contentContainerStyle={[
-              styles.verticalList,
-              { paddingBottom: Math.max(insets.bottom, 20) + 84 },
-            ]}
-            renderItem={({ item }: { item: TimelineMemory }) => {
-              const thumb = item.cover_thumbnail_path || item.cover_photo_path;
-
-              return (
-                <Pressable
-                  onPress={() => {
-                    focusMemoryOnMap(item);
-                    navigation.navigate("MemoryViewer", {
-                      memoryId: item.id,
-                      initialPhotoIndex: 0,
-                    });
-                  }}
-                  style={[
-                    styles.listRow,
-                    {
-                      backgroundColor: theme.surfaceContainer,
-                      borderColor: theme.outlineVariant,
-                    },
-                  ]}
-                >
-                  {thumb ? (
+          <View
+            style={{
+              flex: 1,
+              paddingHorizontal: spacing.pageMargin,
+              gap: spacing.gutterMd,
+            }}
+          >
+            {/* Selected Memory Preview Card matching Stitch */}
+            {selectedMemory ? (
+              <View style={{ gap: spacing.gutterMd }}>
+                <View style={[styles.previewTopRow, { gap: spacing.gutterMd }]}>
+                  {selectedMemory.cover_thumbnail_path ||
+                  selectedMemory.cover_photo_path ? (
                     <Image
-                      source={{ uri: thumb }}
+                      source={{
+                        uri:
+                          selectedMemory.cover_thumbnail_path ||
+                          selectedMemory.cover_photo_path ||
+                          undefined,
+                      }}
                       contentFit="cover"
                       cachePolicy="memory-disk"
-                      style={styles.listThumb}
+                      style={[
+                        styles.previewThumb,
+                        {
+                          borderRadius: radius.sm,
+                          borderColor: colors.outlineVariant,
+                        },
+                      ]}
                     />
                   ) : (
                     <View
                       style={[
-                        styles.listThumbFallback,
-                        { backgroundColor: CATEGORY_COLORS[item.category] },
+                        styles.previewThumb,
+                        styles.previewFallback,
+                        {
+                          borderRadius: radius.sm,
+                          borderColor: colors.outlineVariant,
+                          backgroundColor:
+                            CATEGORY_COLORS[selectedMemory.category],
+                        },
                       ]}
                     >
                       <Ionicons
-                        name={CATEGORY_ICONS[item.category]}
-                        size={20}
-                        color="#FFFFFF"
+                        name={CATEGORY_ICONS[selectedMemory.category]}
+                        size={26}
+                        color={colors.onPrimary}
                       />
                     </View>
                   )}
 
-                  <View style={styles.listRowText}>
-                    <AppText variant="titleMedium" numberOfLines={1}>
-                      {item.title}
+                  <View style={styles.previewMetaWrap}>
+                    <AppText variant="headlineMd" numberOfLines={1}>
+                      {selectedMemory.title}
                     </AppText>
-                    <AppText variant="caption" color={theme.onSurfaceVariant}>
-                      {item.memory_date} · {item.category}
+                    <AppText
+                      variant="monoSm"
+                      color={colors.onSurfaceVariant}
+                      numberOfLines={1}
+                    >
+                      {formatMemoryDate(selectedMemory.memory_date)} ·{" "}
+                      {selectedMemory.location_name?.trim() ||
+                        selectedMemory.category}
                     </AppText>
+                    {selectedMemory.latitude !== null &&
+                    selectedMemory.longitude !== null ? (
+                      <AppText
+                        variant="monoSm"
+                        color={colors.tertiary}
+                        numberOfLines={1}
+                      >
+                        {formatCoordinates(
+                          selectedMemory.latitude,
+                          selectedMemory.longitude,
+                        )}
+                      </AppText>
+                    ) : null}
                   </View>
+                </View>
 
-                  <Ionicons
-                    name="chevron-forward"
-                    size={18}
-                    color={theme.onSurfaceVariant}
+                {selectedMemory.description ? (
+                  <AppText
+                    variant="bodyMd"
+                    color={colors.onSurfaceVariant}
+                    numberOfLines={2}
+                  >
+                    {selectedMemory.description}
+                  </AppText>
+                ) : null}
+
+                <View style={[styles.actionRow, { gap: spacing.gutterSm }]}>
+                  <Button
+                    variant="secondary"
+                    title="View memory"
+                    icon="open-outline"
+                    onPress={() =>
+                      navigation.navigate("MemoryDetails", {
+                        memoryId: selectedMemory.id,
+                      })
+                    }
+                    style={styles.flexBtn}
                   />
-                </Pressable>
-              );
-            }}
-          />
-        )}
-      </BottomSheetWrapper>
+                  <Button
+                    variant="primary"
+                    title="Pin here"
+                    icon="location-outline"
+                    onPress={() => navigation.navigate("AddMemory")}
+                    style={styles.flexBtn}
+                  />
+                </View>
+              </View>
+            ) : null}
 
-      {/* STORY MODE FOR CLUSTER PLAYBACK */}
+            {/* Expanded Pinned Memories List */}
+            {sheetIndex > 0 ? (
+              <BottomSheetFlatList
+                data={memories}
+                keyExtractor={(item: TimelineMemory) => item.id}
+                contentContainerStyle={{
+                  gap: spacing.gutterSm,
+                  paddingBottom: spacing.gutterXl,
+                }}
+                ListHeaderComponent={
+                  <AppText
+                    variant="labelSm"
+                    color={colors.onSurfaceVariant}
+                    style={styles.listHeaderLabel}
+                  >
+                    All pinned memories ({memories.length})
+                  </AppText>
+                }
+                renderItem={({ item }: { item: TimelineMemory }) => {
+                  const thumb = item.cover_thumbnail_path || item.cover_photo_path;
+                  const active = item.id === selectedMemory?.id;
+                  return (
+                    <Card
+                      variant={active ? "tinted" : "interactive"}
+                      onPress={() => focusMemoryOnMap(item)}
+                      style={styles.listRow}
+                    >
+                      {thumb ? (
+                        <Image
+                          source={{ uri: thumb }}
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
+                          style={[
+                            styles.listThumb,
+                            { borderRadius: radius.sm },
+                          ]}
+                        />
+                      ) : (
+                        <View
+                          style={[
+                            styles.listThumb,
+                            styles.previewFallback,
+                            {
+                              borderRadius: radius.sm,
+                              backgroundColor: CATEGORY_COLORS[item.category],
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name={CATEGORY_ICONS[item.category]}
+                            size={18}
+                            color={colors.onPrimary}
+                          />
+                        </View>
+                      )}
+                      <View style={styles.listMeta}>
+                        <AppText variant="titleMd" numberOfLines={1}>
+                          {item.title}
+                        </AppText>
+                        <AppText
+                          variant="monoSm"
+                          color={colors.onSurfaceVariant}
+                          numberOfLines={1}
+                        >
+                          {formatMemoryDate(item.memory_date)} ·{" "}
+                          {item.location_name?.trim() || item.category}
+                        </AppText>
+                      </View>
+                      <Button
+                        variant="icon"
+                        icon="open-outline"
+                        accessibilityLabel={`Open ${item.title}`}
+                        onPress={() =>
+                          navigation.navigate("MemoryDetails", {
+                            memoryId: item.id,
+                          })
+                        }
+                      />
+                    </Card>
+                  );
+                }}
+              />
+            ) : null}
+          </View>
+        )}
+      </BottomSheet>
+
+      {/* Cluster / Visible Memories Story Mode */}
       <StoryViewerModal
         visible={storyVisible}
         memories={storyMemories}
         onClose={() => setStoryVisible(false)}
-        onOpenMemory={(memoryId) =>
-          navigation.navigate("MemoryViewer", { memoryId, initialPhotoIndex: 0 })
-        }
+        onOpenMemory={(memoryId) => {
+          setStoryVisible(false);
+          navigation.navigate("MemoryDetails", { memoryId });
+        }}
       />
     </View>
   );
@@ -560,131 +654,82 @@ const styles = StyleSheet.create({
   floatingTop: {
     position: "absolute",
     top: 0,
-    left: 12,
-    right: 12,
-    gap: 8,
+    left: 0,
+    right: 0,
   },
   topRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
   },
-  searchPill: {
+  searchPillFlex: {
     flex: 1,
-    borderRadius: RADIUS.pill,
-  },
-  searchInner: {
-    height: 48,
-    paddingHorizontal: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-  },
-  clearIconBtn: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
   },
   filterChipsRow: {
-    gap: 8,
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 2,
   },
-  storyRow: {
-    alignItems: "flex-start",
+  recenterButton: {
+    position: "absolute",
+    zIndex: 10,
   },
   centerOverlay: {
     position: "absolute",
-    top: "40%",
-    left: 24,
-    right: 24,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
   },
-  loadingPill: {
-    borderRadius: RADIUS.pill,
-  },
-  loadingInner: {
+  loadingCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
   },
-  errorCard: {
-    borderRadius: RADIUS.lg,
-    width: "100%",
-  },
-  errorInner: {
-    padding: 16,
-    gap: 10,
-  },
-  sheetHeader: {
-    paddingHorizontal: 16,
-    paddingBottom: 10,
+  previewTopRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    alignItems: "flex-start",
   },
-  peekList: {
-    paddingHorizontal: 16,
-    gap: 10,
-  },
-  peekCard: {
-    width: PEEK_CARD_WIDTH,
-    height: 76,
-    borderRadius: RADIUS.lg,
+  previewThumb: {
+    width: 80,
+    height: 80,
     borderWidth: 1,
-    padding: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
   },
-  peekThumb: {
-    width: 58,
-    height: 58,
-    borderRadius: RADIUS.sm,
-  },
-  peekThumbFallback: {
-    width: 58,
-    height: 58,
-    borderRadius: RADIUS.sm,
+  previewFallback: {
     alignItems: "center",
     justifyContent: "center",
   },
-  peekMeta: {
+  previewMetaWrap: {
     flex: 1,
-    gap: 2,
+    minWidth: 0,
+    gap: 4,
   },
-  verticalList: {
-    paddingHorizontal: 16,
-    gap: 10,
+  actionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  flexBtn: {
+    flex: 1,
+  },
+  listHeaderLabel: {
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+    marginTop: 4,
   },
   listRow: {
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    padding: 10,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
   },
   listThumb: {
-    width: 56,
-    height: 56,
-    borderRadius: RADIUS.sm,
+    width: 52,
+    height: 52,
   },
-  listThumbFallback: {
-    width: 56,
-    height: 56,
-    borderRadius: RADIUS.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  listRowText: {
+  listMeta: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
   },
 });

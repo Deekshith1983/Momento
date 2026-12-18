@@ -30,6 +30,7 @@ export default function EditMemoryScreen({ navigation, route }: Props) {
       onChooseLocation={handleChooseLocation}
       onCancel={() => navigation.goBack()}
       onSaved={() => navigation.goBack()}
+      onDeleted={() => navigation.navigate("MainTabs", { screen: "Timeline" })}
     />
   );
 }

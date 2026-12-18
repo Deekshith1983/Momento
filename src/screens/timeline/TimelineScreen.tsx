@@ -1,16 +1,12 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ActivityIndicator,
   BackHandler,
+  FlatList,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -25,36 +21,24 @@ import {
 } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, {
-  Extrapolation,
-  interpolate,
-  runOnJS,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import AppButton from "../../components/common/AppButton";
-import AppDialog from "../../components/common/AppDialog";
-import AppFAB from "../../components/common/AppFAB";
-import AppInput from "../../components/common/AppInput";
 import AppText from "../../components/common/AppText";
-import BlurSurface from "../../components/common/BlurSurface";
-import Chip from "../../components/common/Chip";
-import EmptyState from "../../components/common/EmptyState";
 import ScreenContainer from "../../components/common/ScreenContainer";
-import SkeletonBox from "../../components/common/SkeletonBox";
-import Thumbnail from "../../components/common/Thumbnail";
-import TimelineScrubber, {
-  type ScrubberHeader,
-} from "../../components/timeline/TimelineScrubber";
-
+import {
+  Button,
+  Card,
+  Chip,
+  Dialog,
+  EmptyState,
+  FAB,
+  PhotoCard,
+  Skeleton,
+  SyncBadge,
+  TextField,
+} from "../../components/ui";
 import { CATEGORIES, CATEGORY_COLORS } from "../../constants/categories";
-import { RADIUS, SHADOWS } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useSync } from "../../context/SyncContext";
 import { useTheme } from "../../context/ThemeContext";
@@ -80,131 +64,78 @@ type NavigationProp = CompositeNavigationProp<
   NativeStackNavigationProp<RootStackParamList>
 >;
 
-type TimelineGridItem =
-  | { type: "header"; id: string; title: string }
-  | { type: "memory"; id: string; memory: TimelineMemory };
-
-const PAGE_SIZE = 60;
+const PAGE_SIZE = 40;
 const SEARCH_DEBOUNCE_DELAY = 400;
-const GRID_GAP = 2;
-const ALLOWED_COLUMNS = [2, 3, 4, 5] as const;
 
-function toLocalIsoDate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+function formatCoordinates(lat: number, lng: number): string {
+  const latDir = lat >= 0 ? "N" : "S";
+  const lngDir = lng >= 0 ? "E" : "W";
+  return `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lng).toFixed(4)}° ${lngDir}`;
 }
 
-function getDateGroupLabel(dateString: string): {
-  key: string;
-  label: string;
-} {
-  const [year, month, day] = dateString.split("-").map(Number);
-
-  if (!year || !month || !day) {
-    return { key: "other", label: "Other dates" };
+function getRelativeSyncText(lastSyncAt: string | null): string {
+  if (!lastSyncAt) {
+    return "SQLite · Local";
   }
 
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-
-  if (dateString === toLocalIsoDate(today)) {
-    return { key: dateString, label: "Today" };
+  const syncTime = new Date(lastSyncAt).getTime();
+  if (!Number.isFinite(syncTime)) {
+    return "SQLite · Synced";
   }
 
-  if (dateString === toLocalIsoDate(yesterday)) {
-    return { key: dateString, label: "Yesterday" };
+  const diffMinutes = Math.max(0, Math.floor((Date.now() - syncTime) / 60000));
+  if (diffMinutes < 1) {
+    return "SQLite · Synced just now";
   }
-
-  const parsed = new Date(year, month - 1, day);
-
-  if (year === today.getFullYear()) {
-    return {
-      key: dateString,
-      label: parsed.toLocaleDateString(undefined, {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-      }),
-    };
+  if (diffMinutes < 60) {
+    return `SQLite · Synced ${diffMinutes}m ago`;
   }
-
-  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
-  return {
-    key: monthKey,
-    label: parsed.toLocaleDateString(undefined, {
-      month: "long",
-      year: "numeric",
-    }),
-  };
-}
-
-function isValidDate(dateString: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
-    return false;
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) {
+    return `SQLite · Synced ${diffHours}h ago`;
   }
-
-  const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-
-  return (
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day
-  );
+  return `SQLite · Synced ${Math.floor(diffHours / 24)}d ago`;
 }
 
 export default function TimelineScreen() {
-  const navigation = useNavigation<NavigationProp>();
-  const { width } = useWindowDimensions();
-  const { theme } = useTheme();
-  const reducedMotion = useReducedMotion();
-  const { isAuthenticated } = useAuth();
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { colors, isDark, radius, spacing, toggleTheme } = useTheme();
+  const { user, isAuthenticated } = useAuth();
   const {
     isOnline,
     isSyncing,
     stats,
     syncError,
+    lastSyncAt,
     syncNow,
     refreshSyncStatus,
   } = useSync();
 
-  const flashListRef = useRef<FlashListRef<TimelineGridItem>>(null);
-  const loadingMoreRef = useRef(false);
+  const navigation = useNavigation<NavigationProp>();
 
   const [memories, setMemories] = useState<TimelineMemory[]>([]);
-  const [columns, setColumns] = useState<number>(3);
+  const [searchText, setSearchText] = useState("");
+  const [selectedCategories, setSelectedCategories] = useState<MemoryCategory[]>(
+    [],
+  );
+  const [appliedFilters, setAppliedFilters] = useState<MemoryFilters>({});
+
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState("");
 
-  // Search and filters
-  const [searchText, setSearchText] = useState("");
-  const [selectedCategories, setSelectedCategories] = useState<
-    MemoryCategory[]
-  >([]);
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [appliedFilters, setAppliedFilters] = useState<MemoryFilters>({});
-  const [showDateModal, setShowDateModal] = useState(false);
-  const [dateFilterError, setDateFilterError] = useState("");
-
-  // Multi-select mode
+  // Multi-select mode state
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showBatchDeleteDialog, setShowBatchDeleteDialog] = useState(false);
   const [showBatchCategoryModal, setShowBatchCategoryModal] = useState(false);
 
-  // UI-thread scroll & pinch shared values
-  const scrollY = useSharedValue(0);
-  const pinchPreviewScale = useSharedValue(1);
-  const pinchStepped = useSharedValue(false);
+  const loadingMoreRef = useRef(false);
 
-  // Debounce search query changes
+  // Debounce live search query changes
   useEffect(() => {
     const normalizedSearch = searchText.trim();
     const currentAppliedSearch = appliedFilters.searchText ?? "";
@@ -223,7 +154,6 @@ export default function TimelineScreen() {
     return () => clearTimeout(timeoutId);
   }, [searchText, appliedFilters.searchText]);
 
-  // Sync category chip taps directly into appliedFilters
   const handleToggleCategoryChip = (category: MemoryCategory) => {
     setSelectedCategories((prev) => {
       const next = prev.includes(category)
@@ -247,6 +177,13 @@ export default function TimelineScreen() {
     }));
   };
 
+  const clearAllFilters = () => {
+    void triggerSelectionHaptic();
+    setSearchText("");
+    setSelectedCategories([]);
+    setAppliedFilters({});
+  };
+
   const loadInitialMemories = useCallback(async () => {
     try {
       setError("");
@@ -254,12 +191,7 @@ export default function TimelineScreen() {
       setHasMore(true);
       loadingMoreRef.current = false;
 
-      const result = await getTimelineMemoriesPage(
-        PAGE_SIZE,
-        0,
-        appliedFilters,
-      );
-
+      const result = await getTimelineMemoriesPage(PAGE_SIZE, 0, appliedFilters);
       setMemories(result);
       setHasMore(result.length === PAGE_SIZE);
     } catch (err) {
@@ -282,12 +214,7 @@ export default function TimelineScreen() {
         await refreshSyncStatus();
       }
 
-      const result = await getTimelineMemoriesPage(
-        PAGE_SIZE,
-        0,
-        appliedFilters,
-      );
-
+      const result = await getTimelineMemoriesPage(PAGE_SIZE, 0, appliedFilters);
       setMemories(result);
       setHasMore(result.length === PAGE_SIZE);
     } catch (err) {
@@ -319,7 +246,6 @@ export default function TimelineScreen() {
         memories.length,
         appliedFilters,
       );
-
       setMemories((prev) => [...prev, ...result]);
       setHasMore(result.length === PAGE_SIZE);
     } catch (err) {
@@ -365,161 +291,78 @@ export default function TimelineScreen() {
     }, [selectionMode]),
   );
 
-  const applyDateFilters = () => {
-    const cleanStart = startDate.trim();
-    const cleanEnd = endDate.trim();
-
-    if (cleanStart && !isValidDate(cleanStart)) {
-      setDateFilterError("Enter a valid start date (YYYY-MM-DD).");
-      return;
-    }
-
-    if (cleanEnd && !isValidDate(cleanEnd)) {
-      setDateFilterError("Enter a valid end date (YYYY-MM-DD).");
-      return;
-    }
-
-    if (cleanStart && cleanEnd && cleanStart > cleanEnd) {
-      setDateFilterError("Start date cannot be after end date.");
-      return;
-    }
-
-    setDateFilterError("");
-    setShowDateModal(false);
-    setAppliedFilters((prev) => ({
-      ...prev,
-      startDate: cleanStart || undefined,
-      endDate: cleanEnd || undefined,
-    }));
-  };
-
-  const clearAllFilters = () => {
-    setSearchText("");
-    setSelectedCategories([]);
-    setStartDate("");
-    setEndDate("");
-    setDateFilterError("");
-    setShowDateModal(false);
-    setAppliedFilters({});
-  };
-
   const hasActiveFilters =
     Boolean(appliedFilters.searchText) ||
     (appliedFilters.categories?.length ?? 0) > 0 ||
     Boolean(appliedFilters.startDate) ||
     Boolean(appliedFilters.endDate);
 
-  // Flatten memories with sticky date headers for FlashList.
-  const { flatItems, stickyHeaderIndices, scrubberHeaders } = useMemo(() => {
-    const items: TimelineGridItem[] = [];
-    const stickyIndices: number[] = [];
-    const headers: ScrubberHeader[] = [];
-    let lastGroupKey = "";
-
-    for (const memory of memories) {
-      const group = getDateGroupLabel(memory.memory_date);
-
-      if (group.key !== lastGroupKey) {
-        lastGroupKey = group.key;
-        const headerIndex = items.length;
-        stickyIndices.push(headerIndex);
-        headers.push({ dataIndex: headerIndex, title: group.label });
-        items.push({
-          type: "header",
-          id: `header-${group.key}`,
-          title: group.label,
-        });
-      }
-
-      items.push({
-        type: "memory",
-        id: memory.id,
-        memory,
-      });
+  const { featuredMemory, featuredLabel, gridMemories } = useMemo(() => {
+    if (hasActiveFilters || memories.length === 0) {
+      return {
+        featuredMemory: null as TimelineMemory | null,
+        featuredLabel: "",
+        gridMemories: memories,
+      };
     }
 
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const monthDay = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+      now.getDate(),
+    ).padStart(2, "0")}`;
+
+    const onThisDay = memories.find((item) => {
+      const year = Number(item.memory_date.slice(0, 4));
+      return (
+        year < currentYear && item.memory_date.slice(5, 10) === monthDay
+      );
+    });
+
+    const chosen = onThisDay ?? memories[0];
+    const yearLabel = chosen.memory_date.slice(0, 4) || String(currentYear);
+    const label = onThisDay
+      ? `On this day · ${yearLabel}`
+      : `Latest highlight · ${yearLabel}`;
+
     return {
-      flatItems: items,
-      stickyHeaderIndices: stickyIndices,
-      scrubberHeaders: headers,
+      featuredMemory: chosen,
+      featuredLabel: label,
+      gridMemories: memories.filter((item) => item.id !== chosen.id),
     };
-  }, [memories]);
+  }, [hasActiveFilters, memories]);
 
-  const tileSize = Math.floor((width - (columns - 1) * GRID_GAP) / columns);
+  const cardWidth = (windowWidth - spacing.pageMargin * 2 - spacing.gutterMd) / 2;
 
-  const stepColumns = useCallback((delta: number) => {
-    setColumns((current) => {
-      const currentIdx = ALLOWED_COLUMNS.indexOf(
-        current as (typeof ALLOWED_COLUMNS)[number],
-      );
-      const nextIdx = Math.min(
-        ALLOWED_COLUMNS.length - 1,
-        Math.max(0, currentIdx + delta),
-      );
-      const nextCols = ALLOWED_COLUMNS[nextIdx];
-
-      if (nextCols !== current) {
-        void triggerSelectionHaptic();
-      }
-      return nextCols;
-    });
-  }, []);
-
-  // Pinch gesture: pinch in increases columns (denser), pinch out decreases columns.
-  const pinchGesture = Gesture.Pinch()
-    .onStart(() => {
-      pinchStepped.value = false;
-    })
-    .onUpdate((event) => {
-      pinchPreviewScale.value = Math.max(0.88, Math.min(1.12, event.scale));
-
-      if (pinchStepped.value) {
-        return;
-      }
-
-      if (event.scale < 0.8) {
-        pinchStepped.value = true;
-        runOnJS(stepColumns)(1);
-      } else if (event.scale > 1.22) {
-        pinchStepped.value = true;
-        runOnJS(stepColumns)(-1);
-      }
-    })
-    .onFinalize(() => {
-      pinchPreviewScale.value = reducedMotion
-        ? 1
-        : withTiming(1, { duration: 150 });
-    });
-
-  const gridAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pinchPreviewScale.value }],
-  }));
-
-  // Collapse/fade top title row smoothly as user scrolls down.
-  const topTitleAnimatedStyle = useAnimatedStyle(() => {
-    if (selectionMode) {
-      return { opacity: 1, height: 44 };
+  const userInitials = useMemo(() => {
+    if (!user?.name) {
+      return null;
     }
+    return user.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("");
+  }, [user?.name]);
 
-    const opacity = interpolate(
-      scrollY.value,
-      [0, 64],
-      [1, 0],
-      Extrapolation.CLAMP,
-    );
-    const height = interpolate(
-      scrollY.value,
-      [0, 64],
-      [44, 0],
-      Extrapolation.CLAMP,
-    );
+  const syncBadgeState = useMemo(() => {
+    if (isSyncing) return "syncing" as const;
+    if (syncError) return "error" as const;
+    if (!isOnline) return "offline" as const;
+    if (stats.pendingChanges > 0) return "pending" as const;
+    return "synced" as const;
+  }, [isOnline, isSyncing, stats.pendingChanges, syncError]);
 
-    return {
-      opacity,
-      height,
-      overflow: "hidden",
-    };
-  });
+  const syncBadgeLabel = useMemo(() => {
+    if (isSyncing) return "Syncing memories...";
+    if (syncError) return "Sync issue · Local SQLite";
+    if (!isOnline) return "Offline · Saved to SQLite";
+    if (stats.pendingChanges > 0) {
+      return `SQLite · ${stats.pendingChanges} pending`;
+    }
+    return getRelativeSyncText(lastSyncAt);
+  }, [isOnline, isSyncing, lastSyncAt, stats.pendingChanges, syncError]);
 
   // Multi-select helpers
   const toggleMemorySelection = (memoryId: string) => {
@@ -580,433 +423,441 @@ export default function TimelineScreen() {
     });
   };
 
-  const renderSkeletonGrid = () => {
-    const skeletonSize = Math.floor((width - 4) / 3);
-    return (
-      <View style={styles.skeletonGrid}>
-        {Array.from({ length: 15 }).map((_, index) => (
-          <SkeletonBox
-            key={index}
-            width={skeletonSize}
-            height={skeletonSize}
-            borderRadius={0}
-          />
-        ))}
-      </View>
-    );
-  };
-
   return (
-    <ScreenContainer edges={["top", "left", "right"]} style={styles.screen}>
-      {/* TOP BAR (collapses while scrolling in browse mode) */}
-      <View style={styles.headerContainer}>
+    <ScreenContainer padded={false} edges={["top"]}>
+      {/* STICKY HEADER (Stitch timeline_search_feed) */}
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.outlineVariant,
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: spacing.gutterMd,
+            paddingBottom: spacing.gutterMd,
+            gap: spacing.gutterMd,
+          },
+        ]}
+      >
         {selectionMode ? (
-          <View style={styles.selectionHeader}>
-            <Pressable
-              onPress={exitSelectionMode}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel selection"
-              style={styles.iconButton}
-            >
-              <Ionicons name="close" size={24} color={theme.onSurface} />
-            </Pressable>
-
-            <AppText variant="titleLarge" style={styles.selectionCountText}>
-              {selectedIds.length} selected
-            </AppText>
-
-            <Pressable
-              onPress={() => setSelectedIds(memories.map((m) => m.id))}
-              accessibilityRole="button"
-              accessibilityLabel="Select all memories"
-              style={styles.selectAllBtn}
-            >
-              <AppText variant="labelLarge" color={theme.primary}>
-                All
+          <View style={styles.selectionHeaderRow}>
+            <View style={[styles.brandLeft, { gap: spacing.gutterSm }]}>
+              <Button
+                variant="icon"
+                icon="close"
+                accessibilityLabel="Cancel selection"
+                onPress={exitSelectionMode}
+              />
+              <AppText variant="headlineMd">
+                {selectedIds.length} selected
               </AppText>
-            </Pressable>
+            </View>
+            <Button
+              variant="text"
+              title="Select all"
+              onPress={() => setSelectedIds(memories.map((m) => m.id))}
+            />
           </View>
         ) : (
-          <Animated.View style={[styles.titleRow, topTitleAnimatedStyle]}>
-            <View style={styles.titleLeft}>
-              <AppText variant="titleLarge">Photos</AppText>
-              <View style={styles.syncChip}>
-                {isSyncing ? (
-                  <ActivityIndicator size="small" color={theme.primary} />
-                ) : (
-                  <Ionicons
-                    name={
-                      syncError
-                        ? "alert-circle-outline"
-                        : !isOnline
-                          ? "cloud-offline-outline"
-                          : stats.pendingChanges > 0
-                            ? "cloud-upload-outline"
-                            : "cloud-done-outline"
-                    }
-                    size={16}
-                    color={syncError ? theme.error : theme.primary}
-                  />
-                )}
+          <View style={styles.brandRow}>
+            <View style={[styles.brandLeft, { gap: spacing.gutterSm }]}>
+              <View
+                style={[
+                  styles.emblemBox,
+                  {
+                    backgroundColor: colors.primary,
+                    borderRadius: radius.sm,
+                  },
+                ]}
+              >
+                <Ionicons name="compass" size={20} color={colors.onPrimary} />
+              </View>
+              <View style={styles.brandTitleWrap}>
+                <AppText variant="headlineMd" numberOfLines={1}>
+                  Memory Map
+                </AppText>
+                <SyncBadge state={syncBadgeState} label={syncBadgeLabel} />
               </View>
             </View>
 
-            <Pressable
-              onPress={() => stepColumns(columns >= 5 ? -3 : 1)}
-              accessibilityRole="button"
-              accessibilityLabel={`Grid columns ${columns}. Tap to cycle`}
-              style={[
-                styles.columnPill,
-                {
-                  backgroundColor: theme.surfaceContainerLow,
-                  borderColor: theme.outlineVariant,
-                },
-              ]}
-            >
-              <Ionicons name="grid-outline" size={14} color={theme.primary} />
-              <AppText variant="caption" color={theme.onSurface}>
-                {columns}x
-              </AppText>
-            </Pressable>
-          </Animated.View>
+            <View style={[styles.headerActions, { gap: spacing.gutterXs }]}>
+              <Button
+                variant="icon"
+                icon={isDark ? "sunny-outline" : "moon-outline"}
+                accessibilityLabel={
+                  isDark ? "Switch to light theme" : "Switch to dark theme"
+                }
+                onPress={toggleTheme}
+              />
+
+              <Pressable
+                onPress={() => navigation.navigate("Settings")}
+                accessibilityRole="button"
+                accessibilityLabel="Account & Settings"
+                style={styles.avatarTouchTarget}
+              >
+                <View
+                  style={[
+                    styles.avatarCircle,
+                    {
+                      backgroundColor: colors.secondaryContainer,
+                      borderColor: colors.outlineVariant,
+                      borderRadius: radius.full,
+                    },
+                  ]}
+                >
+                  {userInitials ? (
+                    <AppText
+                      variant="labelSm"
+                      color={colors.onSecondaryContainer}
+                    >
+                      {userInitials}
+                    </AppText>
+                  ) : (
+                    <Ionicons
+                      name="person-outline"
+                      size={18}
+                      color={colors.onSecondaryContainer}
+                    />
+                  )}
+                </View>
+              </Pressable>
+            </View>
+          </View>
         )}
 
-        {/* SEARCH PILL */}
-        <View style={styles.searchBarRow}>
-          <View style={styles.searchInputFlex}>
-            <AppInput
-              value={searchText}
-              onChangeText={setSearchText}
-              placeholder="Search your memories..."
-              autoCapitalize="none"
-              autoCorrect={false}
-              leadingIcon="search-outline"
-              trailingIcon={searchText ? "close-circle" : undefined}
-              trailingIconLabel="Clear search"
-              onPressTrailingIcon={() => setSearchText("")}
-            />
-          </View>
+        {/* M3 Search Pill */}
+        <TextField
+          variant="search"
+          value={searchText}
+          onChangeText={setSearchText}
+          placeholder="Search memories, places, dates..."
+          returnKeyType="search"
+          onSubmitEditing={() =>
+            navigation.navigate("Search", { initialQuery: searchText.trim() })
+          }
+          trailingIcon={searchText ? "close" : "arrow-forward"}
+          trailingIconLabel={searchText ? "Clear search" : "Open full search"}
+          onPressTrailingIcon={() => {
+            if (searchText) {
+              setSearchText("");
+            } else {
+              navigation.navigate("Search", { initialQuery: searchText.trim() });
+            }
+          }}
+        />
 
-          <Pressable
-            onPress={() => setShowDateModal(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Filter by date range"
-            style={[
-              styles.dateFilterBtn,
-              {
-                backgroundColor:
-                  appliedFilters.startDate || appliedFilters.endDate
-                    ? theme.primaryContainer
-                    : theme.surfaceContainerLow,
-                borderColor:
-                  appliedFilters.startDate || appliedFilters.endDate
-                    ? theme.primary
-                    : theme.outlineVariant,
-              },
-            ]}
-          >
-            <Ionicons
-              name="calendar-outline"
-              size={20}
-              color={
-                appliedFilters.startDate || appliedFilters.endDate
-                  ? theme.onPrimaryContainer
-                  : theme.onSurface
-              }
-            />
-          </Pressable>
-        </View>
-
-        {/* CATEGORY FILTER CHIPS */}
+        {/* Horizontal Filter Chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
+          contentContainerStyle={[styles.chipsRow, { gap: spacing.gutterSm }]}
         >
           <Chip
-            label="All"
-            selected={selectedCategories.length === 0}
+            label={`All (${stats.totalMemories || memories.length})`}
+            selected={selectedCategories.length === 0 && !hasActiveFilters}
             onPress={handleSelectAllCategories}
           />
+
           {CATEGORIES.map((category) => (
             <Chip
               key={category}
               label={category}
-              dotColor={CATEGORY_COLORS[category]}
               selected={selectedCategories.includes(category)}
               onPress={() => handleToggleCategoryChip(category)}
             />
           ))}
+
+          <Chip
+            label="Filter"
+            icon="options-outline"
+            iconColor={colors.primary}
+            onPress={() =>
+              navigation.navigate("Filter", {
+                selectedCategories,
+              })
+            }
+          />
         </ScrollView>
       </View>
 
-      {error ? (
-        <View style={styles.errorBanner}>
-          <AppText variant="caption" color={theme.error}>
-            {error}
-          </AppText>
-          <AppButton
-            title="Retry"
-            variant="text"
-            onPress={() => void loadInitialMemories()}
-          />
-        </View>
-      ) : null}
-
-      {/* GOOGLE PHOTOS DENSE GRID */}
-      <View style={styles.gridContainer}>
-        {isLoading ? (
-          renderSkeletonGrid()
-        ) : (
-          <GestureDetector gesture={pinchGesture}>
-            <Animated.View style={[styles.gridContainer, gridAnimatedStyle]}>
-              <FlashList
-                ref={flashListRef}
-                data={flatItems}
-                numColumns={columns}
-                keyExtractor={(item) => item.id}
-                getItemType={(item) => item.type}
-                overrideItemLayout={(layout, item, _index, maxCols) => {
-                  if (item.type === "header") {
-                    layout.span = maxCols;
-                  }
-                }}
-                stickyHeaderIndices={stickyHeaderIndices}
-                extraData={{
-                  columns,
-                  selectionMode,
-                  selectedIds,
-                }}
-                onScroll={(event) => {
-                  scrollY.value = event.nativeEvent.contentOffset.y;
-                }}
-                scrollEventThrottle={16}
-                refreshing={isRefreshing}
-                onRefresh={() => void refreshMemories()}
-                onEndReached={() => void loadMoreMemories()}
-                onEndReachedThreshold={0.4}
-                contentContainerStyle={styles.flashListContent}
-                showsVerticalScrollIndicator={false}
-                renderItem={({ item }) => {
-                  if (item.type === "header") {
-                    return (
-                      <View
-                        style={[
-                          styles.stickyHeader,
-                          { backgroundColor: theme.background },
-                        ]}
-                      >
-                        <AppText variant="titleMedium">{item.title}</AppText>
-                      </View>
-                    );
-                  }
-
-                  const memory = item.memory;
-                  const isSelected = selectedIds.includes(memory.id);
-                  const thumbUri =
-                    memory.cover_thumbnail_path || memory.cover_photo_path;
-
-                  return (
-                    <View style={styles.cellWrapper}>
-                      <Thumbnail
-                        uri={thumbUri}
-                        size={tileSize}
-                        title={memory.title}
-                        category={memory.category}
-                        photoCount={memory.photo_count}
-                        showTitleOverlay={!selectionMode}
-                        selectable={selectionMode}
-                        selected={isSelected}
-                        onPress={() => {
-                          if (selectionMode) {
-                            toggleMemorySelection(memory.id);
-                            return;
-                          }
-                          navigation.navigate("MemoryViewer", {
-                            memoryId: memory.id,
-                            initialPhotoIndex: 0,
-                          });
-                        }}
-                        onLongPress={() => {
-                          if (!selectionMode) {
-                            enterSelectionMode(memory.id);
-                          }
-                        }}
-                      />
-                    </View>
-                  );
-                }}
-                ListEmptyComponent={
-                  <EmptyState
-                    icon={
-                      hasActiveFilters ? "search-outline" : "images-outline"
-                    }
-                    accentIcon={
-                      hasActiveFilters ? "funnel-outline" : "camera-outline"
-                    }
-                    title={
-                      hasActiveFilters
-                        ? "No matching memories"
-                        : "Your photo journal is empty"
-                    }
-                    description={
-                      hasActiveFilters
-                        ? "Try clearing your search or category and date filters."
-                        : "Tap the + button to save your first photo memory."
-                    }
-                    actionLabel={
-                      hasActiveFilters ? "Clear Filters" : "Add Memory"
-                    }
-                    onAction={
-                      hasActiveFilters
-                        ? clearAllFilters
-                        : () => navigation.navigate("AddMemory")
-                    }
-                  />
-                }
-                ListFooterComponent={
-                  isLoadingMore ? (
-                    <View style={styles.footerLoader}>
-                      <ActivityIndicator size="small" color={theme.primary} />
-                    </View>
-                  ) : undefined
-                }
-              />
-            </Animated.View>
-          </GestureDetector>
-        )}
-
-        {/* RIGHT-EDGE SCRUBBER */}
-        {!isLoading && !selectionMode ? (
-          <TimelineScrubber
-            headers={scrubberHeaders}
-            onJumpToIndex={(index) => {
-              flashListRef.current?.scrollToIndex({
-                index,
-                animated: false,
-              });
-            }}
-          />
-        ) : null}
-      </View>
-
-      {/* MULTI-SELECT ACTION BAR OR FAB */}
-      {selectionMode ? (
-        <BlurSurface intensity={80} style={[styles.batchBar, SHADOWS.floating]}>
-          <View style={styles.batchBarRow}>
-            <Pressable
-              onPress={() => void handleBatchShare()}
-              accessibilityRole="button"
-              accessibilityLabel="Share selected memories"
-              style={styles.batchAction}
-            >
-              <Ionicons name="share-outline" size={22} color={theme.onSurface} />
-              <AppText variant="caption">Share</AppText>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setShowBatchCategoryModal(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Change category"
-              style={styles.batchAction}
-            >
-              <Ionicons
-                name="pricetags-outline"
-                size={22}
-                color={theme.primary}
-              />
-              <AppText variant="caption" color={theme.primary}>
-                Category
-              </AppText>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setShowBatchDeleteDialog(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Delete selected memories"
-              style={styles.batchAction}
-            >
-              <Ionicons name="trash-outline" size={22} color={theme.error} />
-              <AppText variant="caption" color={theme.error}>
-                Delete
-              </AppText>
-            </Pressable>
+      {/* MAIN CONTENT */}
+      {isLoading && memories.length === 0 ? (
+        <ScrollView
+          contentContainerStyle={{
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: spacing.gutterLg,
+            gap: spacing.gutterLg,
+          }}
+        >
+          <Skeleton width="100%" height={260} borderRadius={radius.default} />
+          <View style={[styles.skeletonRow, { gap: spacing.gutterMd }]}>
+            <Skeleton
+              width={cardWidth}
+              height={210}
+              borderRadius={radius.default}
+            />
+            <Skeleton
+              width={cardWidth}
+              height={210}
+              borderRadius={radius.default}
+            />
           </View>
-        </BlurSurface>
+        </ScrollView>
       ) : (
-        <AppFAB
-          icon="add"
-          accessibilityLabel="Add new memory"
-          onPress={() => navigation.navigate("AddMemory")}
-          style={styles.fab}
+        <FlatList
+          data={gridMemories}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          columnWrapperStyle={{ gap: spacing.gutterMd }}
+          contentContainerStyle={{
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: spacing.gutterLg,
+            paddingBottom: insets.bottom + 96,
+            gap: spacing.gutterMd,
+          }}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={() => void refreshMemories()}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
+          onEndReached={() => void loadMoreMemories()}
+          onEndReachedThreshold={0.45}
+          ListHeaderComponent={
+            <View style={{ gap: spacing.gutterXl, marginBottom: spacing.gutterXs }}>
+              {error ? (
+                <Card variant="outlined">
+                  <View style={[styles.errorRow, { gap: spacing.gutterSm }]}>
+                    <AppText variant="bodyMd" color={colors.error}>
+                      {error}
+                    </AppText>
+                    <Button
+                      variant="secondary"
+                      title="Retry"
+                      onPress={() => void loadInitialMemories()}
+                    />
+                  </View>
+                </Card>
+              ) : null}
+
+              {/* Featured "On this day" / Latest Highlight Card */}
+              {featuredMemory ? (
+                <View style={{ gap: spacing.gutterSm }}>
+                  <View style={styles.featuredHeaderRow}>
+                    <AppText
+                      variant="labelSm"
+                      color={colors.primary}
+                      style={styles.uppercaseLabel}
+                    >
+                      {featuredLabel}
+                    </AppText>
+                    {featuredMemory.latitude !== null &&
+                    featuredMemory.longitude !== null ? (
+                      <AppText variant="monoSm" color={colors.onSurfaceVariant}>
+                        {formatCoordinates(
+                          featuredMemory.latitude,
+                          featuredMemory.longitude,
+                        )}
+                      </AppText>
+                    ) : null}
+                  </View>
+
+                  <PhotoCard
+                    memory={featuredMemory}
+                    variant="featured"
+                    selectionMode={selectionMode}
+                    selected={selectedIds.includes(featuredMemory.id)}
+                    onPress={() => {
+                      if (selectionMode) {
+                        toggleMemorySelection(featuredMemory.id);
+                      } else {
+                        navigation.navigate("MemoryDetails", {
+                          memoryId: featuredMemory.id,
+                        });
+                      }
+                    }}
+                    onLongPress={() => enterSelectionMode(featuredMemory.id)}
+                  />
+                </View>
+              ) : null}
+
+              {/* Archive Section Header */}
+              {memories.length > 0 ? (
+                <View
+                  style={[
+                    styles.archiveHeader,
+                    {
+                      borderBottomColor: colors.outlineVariant,
+                      paddingBottom: spacing.gutterXs,
+                    },
+                  ]}
+                >
+                  <AppText variant="headlineMd">Recent entries</AppText>
+                  <AppText variant="monoSm" color={colors.onSurfaceVariant}>
+                    {gridMemories.length} shown
+                  </AppText>
+                </View>
+              ) : null}
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={{ width: cardWidth }}>
+              <PhotoCard
+                memory={item}
+                variant="grid"
+                selectionMode={selectionMode}
+                selected={selectedIds.includes(item.id)}
+                onPress={() => {
+                  if (selectionMode) {
+                    toggleMemorySelection(item.id);
+                  } else {
+                    navigation.navigate("MemoryDetails", { memoryId: item.id });
+                  }
+                }}
+                onLongPress={() => enterSelectionMode(item.id)}
+              />
+            </View>
+          )}
+          ListEmptyComponent={
+            memories.length === 0 ? (
+              <EmptyState
+                icon={hasActiveFilters ? "search-outline" : "images-outline"}
+                title={
+                  hasActiveFilters
+                    ? "No matching memories"
+                    : "Your fieldbook is empty"
+                }
+                description={
+                  hasActiveFilters
+                    ? "Try clearing your search term or category filters."
+                    : "Save moments with photos, journal notes, and map pins — stored offline in SQLite."
+                }
+                actionLabel={hasActiveFilters ? "Clear filters" : "Add memory"}
+                onAction={() => {
+                  if (hasActiveFilters) {
+                    clearAllFilters();
+                  } else {
+                    navigation.navigate("AddMemory");
+                  }
+                }}
+              />
+            ) : undefined
+          }
+          ListFooterComponent={
+            memories.length > 0 ? (
+              <View style={{ gap: spacing.gutterMd, marginTop: spacing.gutterSm }}>
+                {isLoadingMore ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : null}
+
+                {/* Offline Vault Summary Card matching Stitch */}
+                <Card
+                  variant="tinted"
+                  onPress={() => navigation.navigate("Settings")}
+                  accessibilityLabel="Offline vault summary, open Settings"
+                  style={styles.vaultCard}
+                >
+                  <View
+                    style={[
+                      styles.vaultIconBox,
+                      {
+                        backgroundColor: colors.secondaryContainer,
+                        borderRadius: radius.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="server-outline"
+                      size={20}
+                      color={colors.onSecondaryContainer}
+                    />
+                  </View>
+                  <View style={styles.vaultTextWrap}>
+                    <AppText variant="titleMd">Offline vault</AppText>
+                    <AppText variant="bodySm" color={colors.onSurfaceVariant}>
+                      {stats.totalMemories} saved · {stats.pendingChanges} pending
+                    </AppText>
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color={colors.onSurfaceVariant}
+                  />
+                </Card>
+              </View>
+            ) : undefined
+          }
         />
       )}
 
-      {/* DATE RANGE FILTER MODAL */}
-      <Modal
-        visible={showDateModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowDateModal(false)}
-      >
-        <Pressable
-          style={[styles.modalScrim, { backgroundColor: theme.scrim }]}
-          onPress={() => setShowDateModal(false)}
+      {/* MULTI-SELECT ACTION BAR OR EXTENDED FAB */}
+      {selectionMode ? (
+        <View
+          style={[
+            styles.selectionActionBar,
+            {
+              backgroundColor: colors.surfaceContainerLow,
+              borderTopColor: colors.outlineVariant,
+              paddingHorizontal: spacing.pageMargin,
+              paddingVertical: spacing.gutterSm,
+              paddingBottom: Math.max(insets.bottom, spacing.gutterSm),
+            },
+          ]}
         >
-          <Pressable
-            style={[
-              styles.modalSheet,
-              {
-                backgroundColor: theme.surfaceContainerHigh,
-                borderColor: theme.outlineVariant,
-              },
-            ]}
-            onPress={() => undefined}
-          >
-            <AppText variant="titleLarge">Date Range Filter</AppText>
+          <Button
+            variant="text"
+            title="Category"
+            icon="pricetag-outline"
+            disabled={selectedIds.length === 0}
+            onPress={() => setShowBatchCategoryModal(true)}
+          />
+          <Button
+            variant="text"
+            title="Share"
+            icon="share-social-outline"
+            disabled={selectedIds.length === 0}
+            onPress={() => void handleBatchShare()}
+          />
+          <Button
+            variant="destructive"
+            title={`Delete (${selectedIds.length})`}
+            icon="trash-outline"
+            disabled={selectedIds.length === 0}
+            onPress={() => setShowBatchDeleteDialog(true)}
+          />
+        </View>
+      ) : (
+        <FAB
+          label="Add memory"
+          icon="camera-outline"
+          accessibilityLabel="Add memory"
+          onPress={() => navigation.navigate("AddMemory")}
+          style={{
+            position: "absolute",
+            right: spacing.pageMargin,
+            bottom: spacing.gutterLg,
+          }}
+        />
+      )}
 
-            <AppInput
-              label="Start date"
-              value={startDate}
-              onChangeText={setStartDate}
-              placeholder="YYYY-MM-DD"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
+      {/* Batch Delete Dialog */}
+      <Dialog
+        visible={showBatchDeleteDialog}
+        title={`Delete ${selectedIds.length} ${
+          selectedIds.length === 1 ? "memory" : "memories"
+        }?`}
+        message="Selected entries and their local photo links will be removed from this journal and queued for cloud deletion."
+        confirmLabel="Delete permanently"
+        cancelLabel="Cancel"
+        destructive
+        onConfirm={() => void handleBatchDelete()}
+        onCancel={() => setShowBatchDeleteDialog(false)}
+      />
 
-            <AppInput
-              label="End date"
-              value={endDate}
-              onChangeText={setEndDate}
-              placeholder="YYYY-MM-DD"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-
-            {dateFilterError ? (
-              <AppText variant="caption" color={theme.error}>
-                {dateFilterError}
-              </AppText>
-            ) : null}
-
-            <View style={styles.modalActions}>
-              <AppButton
-                title="Clear All"
-                variant="outlined"
-                onPress={clearAllFilters}
-                style={styles.modalBtn}
-              />
-              <AppButton
-                title="Apply"
-                onPress={applyDateFilters}
-                style={styles.modalBtn}
-              />
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      {/* BATCH CATEGORY MODAL */}
+      {/* Batch Category Modal */}
       <Modal
         visible={showBatchCategoryModal}
         transparent
@@ -1014,201 +865,158 @@ export default function TimelineScreen() {
         onRequestClose={() => setShowBatchCategoryModal(false)}
       >
         <Pressable
-          style={[styles.modalScrim, { backgroundColor: theme.scrim }]}
+          style={[styles.modalScrim, { backgroundColor: colors.scrim }]}
           onPress={() => setShowBatchCategoryModal(false)}
         >
           <Pressable
             style={[
-              styles.modalSheet,
+              styles.modalCard,
               {
-                backgroundColor: theme.surfaceContainerHigh,
-                borderColor: theme.outlineVariant,
+                backgroundColor: colors.surfaceContainerHigh,
+                borderColor: colors.outlineVariant,
+                borderRadius: radius.lg,
+                padding: spacing.gutterXl,
+                gap: spacing.gutterMd,
               },
             ]}
             onPress={() => undefined}
           >
-            <AppText variant="titleLarge">Move to Category</AppText>
-            <View style={styles.batchCategoryList}>
+            <AppText variant="headlineMd">Change category</AppText>
+            <AppText variant="bodyMd" color={colors.onSurfaceVariant}>
+              Apply a category to {selectedIds.length} selected{" "}
+              {selectedIds.length === 1 ? "memory" : "memories"}.
+            </AppText>
+            <View style={[styles.chipsRow, { gap: spacing.gutterSm }]}>
               {CATEGORIES.map((category) => (
                 <Chip
                   key={category}
                   label={category}
-                  dotColor={CATEGORY_COLORS[category]}
+                  iconColor={CATEGORY_COLORS[category]}
                   onPress={() => void handleBatchCategory(category)}
                 />
               ))}
             </View>
+            <Button
+              variant="text"
+              title="Cancel"
+              onPress={() => setShowBatchCategoryModal(false)}
+            />
           </Pressable>
         </Pressable>
       </Modal>
-
-      {/* BATCH DELETE CONFIRMATION */}
-      <AppDialog
-        visible={showBatchDeleteDialog}
-        title={`Delete ${selectedIds.length} memor${selectedIds.length === 1 ? "y" : "ies"}?`}
-        message="Selected memories will be removed from your grid and queued for deletion on sync."
-        confirmLabel="Delete"
-        destructive
-        onConfirm={() => void handleBatchDelete()}
-        onCancel={() => setShowBatchDeleteDialog(false)}
-      />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    paddingHorizontal: 0,
-    paddingTop: 4,
+  header: {
+    borderBottomWidth: 1,
   },
-  headerContainer: {
-    paddingHorizontal: 14,
-    paddingBottom: 8,
-    gap: 8,
-  },
-  titleRow: {
+  brandRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  titleLeft: {
+  brandLeft: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-  },
-  syncChip: {
-    width: 24,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  columnPill: {
-    minHeight: 36,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  selectionHeader: {
-    height: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  selectionCountText: {
     flex: 1,
-    marginLeft: 8,
+    minWidth: 0,
   },
-  iconButton: {
-    width: 48,
-    height: 48,
+  emblemBox: {
+    width: 36,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
   },
-  selectAllBtn: {
-    minHeight: 48,
-    minWidth: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 10,
-  },
-  searchBarRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  searchInputFlex: {
+  brandTitleWrap: {
     flex: 1,
-  },
-  dateFilterBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  chipRow: {
-    gap: 8,
-    paddingVertical: 2,
-  },
-  errorBanner: {
-    paddingHorizontal: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  gridContainer: {
-    flex: 1,
-  },
-  flashListContent: {
-    paddingBottom: 96,
-  },
-  stickyHeader: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  cellWrapper: {
-    paddingRight: GRID_GAP,
-    paddingBottom: GRID_GAP,
-  },
-  skeletonGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: GRID_GAP,
-  },
-  footerLoader: {
-    paddingVertical: 20,
-    alignItems: "center",
-  },
-  fab: {
-    position: "absolute",
-    right: 16,
-    bottom: 16,
-  },
-  batchBar: {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    bottom: 12,
-    borderRadius: RADIUS.xl,
-  },
-  batchBarRow: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    paddingVertical: 8,
-  },
-  batchAction: {
-    minWidth: 72,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
+    minWidth: 0,
     gap: 2,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  avatarTouchTarget: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarCircle: {
+    width: 36,
+    height: 36,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectionHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 48,
+  },
+  chipsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "nowrap",
+  },
+  skeletonRow: {
+    flexDirection: "row",
+  },
+  featuredHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  uppercaseLabel: {
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+  },
+  archiveHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderBottomWidth: 1,
+  },
+  errorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  vaultCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  vaultIconBox: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  vaultTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  selectionActionBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   modalScrim: {
     flex: 1,
     justifyContent: "center",
-    padding: 20,
+    paddingHorizontal: 24,
   },
-  modalSheet: {
-    borderRadius: RADIUS.xl,
+  modalCard: {
     borderWidth: 1,
-    padding: 20,
-    gap: 14,
-  },
-  modalActions: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 4,
-  },
-  modalBtn: {
-    flex: 1,
-  },
-  batchCategoryList: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
   },
 });

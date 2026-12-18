@@ -8,21 +8,26 @@ export const CATEGORIES: MemoryCategory[] = [
   "Other",
 ];
 
+// Harmonized Fieldbook M3 accent colors for map pins & category badges.
 export const CATEGORY_COLORS: Record<MemoryCategory, string> = {
-  Travel: "#2E86DE",
-  Family: "#E84393",
-  Milestone: "#8E44AD",
-  Food: "#F39C12",
-  Other: "#5C7388",
+  Travel: "#004D62", // Coastal Slate (Tertiary)
+  Family: "#7D2B0B", // Terracotta (Primary)
+  Milestone: "#45664E", // Sage (Secondary)
+  Food: "#9C4221", // Terracotta Container
+  Other: "#56423C", // Fieldbook Bark
 };
 
 export const CATEGORY_ICONS: Record<
   MemoryCategory,
-  "airplane-outline" | "heart-outline" | "trophy-outline" | "restaurant-outline" | "bookmark-outline"
+  | "compass-outline"
+  | "heart-outline"
+  | "trail-sign-outline"
+  | "restaurant-outline"
+  | "bookmark-outline"
 > = {
-  Travel: "airplane-outline",
+  Travel: "compass-outline",
   Family: "heart-outline",
-  Milestone: "trophy-outline",
+  Milestone: "trail-sign-outline",
   Food: "restaurant-outline",
   Other: "bookmark-outline",
 };

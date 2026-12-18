@@ -10,21 +10,31 @@ type ScreenContainerProps = {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
   edges?: Edge[];
+  padded?: boolean;
 };
 
 export default function ScreenContainer({
   children,
   style,
   edges = ["top", "left", "right"],
+  padded = true,
 }: ScreenContainerProps) {
-  const { theme } = useTheme();
+  const { colors, spacing } = useTheme();
 
   return (
     <SafeAreaView
       edges={edges}
-      style={[styles.container, { backgroundColor: theme.background }]}
+      style={[styles.container, { backgroundColor: colors.surface }]}
     >
-      <View style={[styles.content, style]}>{children}</View>
+      <View
+        style={[
+          styles.content,
+          padded ? { paddingHorizontal: spacing.pageMargin } : null,
+          style,
+        ]}
+      >
+        {children}
+      </View>
     </SafeAreaView>
   );
 }
@@ -35,7 +45,5 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 12,
   },
 });

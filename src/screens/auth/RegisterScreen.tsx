@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -10,12 +11,9 @@ import {
 
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
-import ScreenContainer from "../../components/common/ScreenContainer";
 import AppText from "../../components/common/AppText";
-import AppCard from "../../components/common/AppCard";
-import AppButton from "../../components/common/AppButton";
-import AppInput from "../../components/common/AppInput";
-
+import ScreenContainer from "../../components/common/ScreenContainer";
+import { Button, TextField } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import type { RootStackParamList } from "../../navigation/navigationTypes";
@@ -23,7 +21,7 @@ import type { RootStackParamList } from "../../navigation/navigationTypes";
 type Props = NativeStackScreenProps<RootStackParamList, "Register">;
 
 export default function RegisterScreen({ navigation }: Props) {
-  const { theme } = useTheme();
+  const { colors, isDark, spacing, toggleTheme } = useTheme();
   const { register, clearAuthNotice } = useAuth();
 
   const [name, setName] = useState("");
@@ -71,51 +69,84 @@ export default function RegisterScreen({ navigation }: Props) {
   }
 
   return (
-    <ScreenContainer edges={["bottom", "left", "right"]} style={styles.screen}>
+    <ScreenContainer
+      edges={["top", "bottom", "left", "right"]}
+      style={styles.screen}
+    >
+      {/* Contextual Auth Top Bar */}
+      <View
+        style={[
+          styles.topBar,
+          {
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: spacing.gutterMd,
+            paddingBottom: spacing.gutterSm,
+          },
+        ]}
+      >
+        <Button
+          variant="icon"
+          icon="arrow-back"
+          accessibilityLabel="Back to sign in"
+          onPress={() => navigation.goBack()}
+        />
+
+        <Button
+          variant="icon"
+          icon={isDark ? "sunny-outline" : "moon-outline"}
+          accessibilityLabel="Toggle dark theme"
+          onPress={toggleTheme}
+        />
+      </View>
+
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={88}
         style={styles.flex}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingHorizontal: spacing.pageMargin,
+              paddingVertical: spacing.gutterLg,
+              gap: spacing.gutterXl,
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.headerBlock}>
-            <AppText variant="headlineMedium">Create Account</AppText>
-            <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
-              Create an account to back up and synchronize your memories.
+          <View style={{ gap: spacing.gutterXs }}>
+            <AppText variant="displayMdMobile">Create account</AppText>
+            <AppText variant="bodyMd" color={colors.onSurfaceVariant}>
+              Start saving photos, dates, and GPS pins in your private journal.
             </AppText>
           </View>
 
-          <AppCard style={styles.formCard}>
-            <AppInput
-              label="Full Name"
+          <View style={{ gap: spacing.gutterLg }}>
+            <TextField
+              label="Full name"
               value={name}
               onChangeText={setName}
-              placeholder="Your name"
-              leadingIcon="person-outline"
+              placeholder="Elena Vance"
             />
 
-            <AppInput
-              label="Email"
+            <TextField
+              label="Email address"
               value={email}
               onChangeText={setEmail}
               placeholder="you@example.com"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
-              leadingIcon="mail-outline"
             />
 
-            <AppInput
+            <TextField
               label="Password"
               value={password}
               onChangeText={setPassword}
               placeholder="At least 8 characters"
+              helperText="Used to encrypt your cloud backup"
               secureTextEntry={!showPassword}
-              leadingIcon="lock-closed-outline"
               trailingIcon={showPassword ? "eye-off-outline" : "eye-outline"}
               trailingIconLabel={
                 showPassword ? "Hide password" : "Show password"
@@ -124,32 +155,50 @@ export default function RegisterScreen({ navigation }: Props) {
             />
 
             {error ? (
-              <AppText variant="caption" color={theme.error}>
+              <AppText variant="bodySm" color={colors.error}>
                 {error}
               </AppText>
             ) : null}
 
-            <AppButton
-              title={isSubmitting ? "Creating Account..." : "Create Account"}
-              icon="person-add-outline"
+            <Button
+              title={isSubmitting ? "Creating account..." : "Create account"}
               onPress={() => void handleRegister()}
               disabled={isSubmitting}
-              style={styles.button}
             />
 
             {isSubmitting ? (
-              <ActivityIndicator size="small" color={theme.primary} />
+              <ActivityIndicator size="small" color={colors.primary} />
             ) : null}
-          </AppCard>
-
-          <AppButton
-            title="Already have an account? Log In"
-            variant="outlined"
-            onPress={() => navigation.replace("Login")}
-            disabled={isSubmitting}
-          />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Bottom Switch to Login */}
+      <View
+        style={[
+          styles.footer,
+          {
+            paddingHorizontal: spacing.pageMargin,
+            paddingBottom: spacing.gutterXl,
+            paddingTop: spacing.gutterMd,
+            gap: spacing.gutterXs,
+          },
+        ]}
+      >
+        <AppText variant="bodyMd" color={colors.onSurfaceVariant}>
+          Already have an account?
+        </AppText>
+        <Pressable
+          onPress={() => navigation.replace("Login")}
+          disabled={isSubmitting}
+          accessibilityRole="button"
+          style={styles.footerLink}
+        >
+          <AppText variant="labelLg" color={colors.primary}>
+            Sign in
+          </AppText>
+        </Pressable>
+      </View>
     </ScreenContainer>
   );
 }
@@ -157,23 +206,26 @@ export default function RegisterScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   screen: {
     paddingHorizontal: 0,
-    paddingTop: 0,
   },
   flex: {
     flex: 1,
   },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   content: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 28,
+    flexGrow: 1,
   },
-  headerBlock: {
-    gap: 4,
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  formCard: {
-    gap: 14,
-  },
-  button: {
-    marginTop: 4,
+  footerLink: {
+    minHeight: 48,
+    paddingHorizontal: 8,
+    justifyContent: "center",
   },
 });

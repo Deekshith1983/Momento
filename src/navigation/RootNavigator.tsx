@@ -12,90 +12,60 @@ import EditMemoryScreen from "../screens/memory/EditMemoryScreen";
 import SelectLocationScreen from "../screens/location/SelectLocationScreen";
 import LoginScreen from "../screens/auth/LoginScreen";
 import RegisterScreen from "../screens/auth/RegisterScreen";
+import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
+import ResetPasswordScreen from "../screens/auth/ResetPasswordScreen";
+import SearchScreen from "../screens/timeline/SearchScreen";
+import FilterScreen from "../screens/timeline/FilterScreen";
+import CategoryMemoriesScreen from "../screens/timeline/CategoryMemoriesScreen";
 
 import { useTheme } from "../context/ThemeContext";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function RootNavigator() {
-  const { theme } = useTheme();
+  const { colors } = useTheme();
 
   return (
     <Stack.Navigator
       screenOptions={{
-        headerStyle: {
-          backgroundColor: theme.surfaceContainer,
-        },
-
-        headerTintColor: theme.onSurface,
-        headerShadowVisible: false,
-
-        headerTitleStyle: {
-          fontWeight: "600",
-          fontSize: 20,
-        },
-
+        headerShown: false,
         contentStyle: {
-          backgroundColor: theme.background,
+          backgroundColor: colors.surface,
         },
       }}
     >
-      <Stack.Screen
-        name="MainTabs"
-        component={TabNavigator}
-        options={{
-          headerShown: false,
-        }}
-      />
+      <Stack.Screen name="MainTabs" component={TabNavigator} />
 
-      <Stack.Screen
-        name="MemoryDetails"
-        component={MemoryDetailsScreen}
-        options={{
-          title: "Memory Details",
-        }}
-      />
+      <Stack.Screen name="MemoryDetails" component={MemoryDetailsScreen} />
 
       <Stack.Screen
         name="MemoryViewer"
         component={MemoryViewerScreen}
         options={{
-          headerShown: false,
           presentation: "transparentModal",
           animation: "fade",
         }}
       />
 
-      <Stack.Screen
-        name="EditMemory"
-        component={EditMemoryScreen}
-        options={{
-          title: "Edit Memory",
-        }}
-      />
+      <Stack.Screen name="EditMemory" component={EditMemoryScreen} />
+
+      <Stack.Screen name="SelectLocation" component={SelectLocationScreen} />
+
+      <Stack.Screen name="Login" component={LoginScreen} />
+
+      <Stack.Screen name="Register" component={RegisterScreen} />
+
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+
+      <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+
+      <Stack.Screen name="Search" component={SearchScreen} />
+
+      <Stack.Screen name="Filter" component={FilterScreen} />
 
       <Stack.Screen
-        name="SelectLocation"
-        component={SelectLocationScreen}
-        options={{
-          title: "Select Location",
-        }}
-      />
-
-      <Stack.Screen
-        name="Login"
-        component={LoginScreen}
-        options={{
-          title: "Log In",
-        }}
-      />
-
-      <Stack.Screen
-        name="Register"
-        component={RegisterScreen}
-        options={{
-          title: "Create Account",
-        }}
+        name="CategoryMemories"
+        component={CategoryMemoriesScreen}
       />
     </Stack.Navigator>
   );

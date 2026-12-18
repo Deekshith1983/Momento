@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 import { StatusBar, StyleSheet } from "react-native";
 
@@ -11,21 +11,35 @@ import {
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
-  PlusJakartaSans_400Regular,
-  PlusJakartaSans_500Medium,
-  PlusJakartaSans_600SemiBold,
-  PlusJakartaSans_700Bold,
+  BricolageGrotesque_600SemiBold,
+  BricolageGrotesque_700Bold,
   useFonts,
-} from "@expo-google-fonts/plus-jakarta-sans";
+} from "@expo-google-fonts/bricolage-grotesque";
+import {
+  PublicSans_400Regular,
+  PublicSans_600SemiBold,
+} from "@expo-google-fonts/public-sans";
+import {
+  SpaceMono_400Regular,
+  SpaceMono_700Bold,
+} from "@expo-google-fonts/space-mono";
 
 import { ThemeProvider, useTheme } from "./src/context/ThemeContext";
-import { AuthProvider } from "./src/context/AuthContext";
+import { AuthProvider, useAuth } from "./src/context/AuthContext";
 import { SyncProvider } from "./src/context/SyncContext";
 
 import RootNavigator from "./src/navigation/RootNavigator";
+import SplashScreen from "./src/screens/auth/SplashScreen";
 
-function AppNavigation() {
-  const { mode, theme } = useTheme();
+function AppShell() {
+  const { mode, colors } = useTheme();
+  const { isLoading: isAuthLoading } = useAuth();
+  const [minSplashDone, setMinSplashDone] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setMinSplashDone(true), 700);
+    return () => clearTimeout(timer);
+  }, []);
 
   const navigationTheme = {
     ...(mode === "dark" ? DarkTheme : DefaultTheme),
@@ -33,14 +47,25 @@ function AppNavigation() {
     colors: {
       ...(mode === "dark" ? DarkTheme.colors : DefaultTheme.colors),
 
-      primary: theme.primary,
-      background: theme.background,
-      card: theme.surface,
-      text: theme.text,
-      border: theme.border,
-      notification: theme.danger,
+      primary: colors.primary,
+      background: colors.background,
+      card: colors.surface,
+      text: colors.onSurface,
+      border: colors.outlineVariant,
+      notification: colors.error,
     },
   };
+
+  if (isAuthLoading || !minSplashDone) {
+    return (
+      <>
+        <StatusBar
+          barStyle={mode === "dark" ? "light-content" : "dark-content"}
+        />
+        <SplashScreen onContinue={() => setMinSplashDone(true)} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -57,10 +82,12 @@ function AppNavigation() {
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
-    PlusJakartaSans_400Regular,
-    PlusJakartaSans_500Medium,
-    PlusJakartaSans_600SemiBold,
-    PlusJakartaSans_700Bold,
+    BricolageGrotesque_600SemiBold,
+    BricolageGrotesque_700Bold,
+    PublicSans_400Regular,
+    PublicSans_600SemiBold,
+    SpaceMono_400Regular,
+    SpaceMono_700Bold,
   });
 
   if (!fontsLoaded && !fontError) {
@@ -73,7 +100,7 @@ export default function App() {
         <ThemeProvider>
           <AuthProvider>
             <SyncProvider>
-              <AppNavigation />
+              <AppShell />
             </SyncProvider>
           </AuthProvider>
         </ThemeProvider>

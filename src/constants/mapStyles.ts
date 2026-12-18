@@ -1,11 +1,9 @@
-// Soft, uncluttered custom map styles inspired by modern social maps.
-// Muted roads and hidden commercial POI clutter keep photo bubbles readable.
-
+// Muted Fieldbook M3 map styles inspired by the Pacific Northwest terrain map in Stitch.
 export const LIGHT_MAP_STYLE = [
-  { elementType: "geometry", stylers: [{ color: "#eef2f6" }] },
+  { elementType: "geometry", stylers: [{ color: "#eef1eb" }] },
   { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#5f6c7b" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#f8fafc" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#56423C" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#FCF9F4" }] },
   {
     featureType: "administrative.land_parcel",
     stylers: [{ visibility: "off" }],
@@ -13,7 +11,7 @@ export const LIGHT_MAP_STYLE = [
   {
     featureType: "poi",
     elementType: "geometry",
-    stylers: [{ color: "#e3ebe6" }],
+    stylers: [{ color: "#dce6dc" }],
   },
   {
     featureType: "poi.business",
@@ -22,17 +20,17 @@ export const LIGHT_MAP_STYLE = [
   {
     featureType: "poi.park",
     elementType: "geometry",
-    stylers: [{ color: "#d7eadc" }],
+    stylers: [{ color: "#c4dbca" }],
   },
   {
     featureType: "road",
     elementType: "geometry",
-    stylers: [{ color: "#ffffff" }],
+    stylers: [{ color: "#FCF9F4" }],
   },
   {
     featureType: "road.highway",
     elementType: "geometry",
-    stylers: [{ color: "#fde7b8" }],
+    stylers: [{ color: "#f3decb" }],
   },
   {
     featureType: "transit",
@@ -41,19 +39,19 @@ export const LIGHT_MAP_STYLE = [
   {
     featureType: "water",
     elementType: "geometry",
-    stylers: [{ color: "#bfe1f9" }],
+    stylers: [{ color: "#9dc2d3" }],
   },
 ];
 
 export const DARK_MAP_STYLE = [
-  { elementType: "geometry", stylers: [{ color: "#151d2b" }] },
+  { elementType: "geometry", stylers: [{ color: "#181a16" }] },
   { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#8e9db5" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#111824" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#A48B84" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#131411" }] },
   {
     featureType: "poi",
     elementType: "geometry",
-    stylers: [{ color: "#1b2736" }],
+    stylers: [{ color: "#1d261f" }],
   },
   {
     featureType: "poi.business",
@@ -62,17 +60,17 @@ export const DARK_MAP_STYLE = [
   {
     featureType: "poi.park",
     elementType: "geometry",
-    stylers: [{ color: "#182b29" }],
+    stylers: [{ color: "#1c2c21" }],
   },
   {
     featureType: "road",
     elementType: "geometry",
-    stylers: [{ color: "#222d40" }],
+    stylers: [{ color: "#272723" }],
   },
   {
     featureType: "road.highway",
     elementType: "geometry",
-    stylers: [{ color: "#2d3c56" }],
+    stylers: [{ color: "#3d2f28" }],
   },
   {
     featureType: "transit",
@@ -81,6 +79,6 @@ export const DARK_MAP_STYLE = [
   {
     featureType: "water",
     elementType: "geometry",
-    stylers: [{ color: "#0f2744" }],
+    stylers: [{ color: "#163340" }],
   },
 ];

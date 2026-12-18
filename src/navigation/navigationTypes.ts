@@ -1,5 +1,7 @@
 import type { NavigatorScreenParams } from "@react-navigation/native";
 
+import type { MemoryCategory } from "../types/memory";
+
 export type Coordinate = {
   latitude: number;
   longitude: number;
@@ -38,4 +40,24 @@ export type RootStackParamList = {
 
   Login: undefined;
   Register: undefined;
+  ForgotPassword: undefined;
+  ResetPassword: { email?: string } | undefined;
+
+  Search: { initialQuery?: string } | undefined;
+  Filter:
+    | {
+        selectedCategories?: MemoryCategory[];
+        startDate?: string;
+        endDate?: string;
+      }
+    | undefined;
+  CategoryMemories: {
+    category?: MemoryCategory;
+    categories?: MemoryCategory[];
+    startDate?: string;
+    endDate?: string;
+    onlyWithPhotos?: boolean;
+    onlyWithGps?: boolean;
+    pendingOnly?: boolean;
+  };
 };

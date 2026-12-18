@@ -7,21 +7,39 @@ import React, {
   useState,
   ReactNode,
 } from "react";
+import { useColorScheme } from "react-native";
+
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import {
-  darkTheme,
-  lightTheme,
-  ThemeColors,
-  ThemeMode,
-} from "../constants/theme";
+  darkColors,
+  fontFamilies,
+  lightColors,
+  motion,
+  radius,
+  shadows,
+  spacing,
+  typography,
+  type ThemeColors,
+  type ThemeMode,
+  type ThemePreference,
+} from "../theme";
 
-import { getPreference, savePreference } from "../services/authTokenStorage";
-
-const THEME_PREF_KEY = "theme_mode";
+const THEME_STORAGE_KEY = "@memory_map/theme_preference";
 
 type ThemeContextType = {
+  preference: ThemePreference;
   mode: ThemeMode;
+  isDark: boolean;
   theme: ThemeColors;
+  colors: ThemeColors;
+  typography: typeof typography;
+  fontFamilies: typeof fontFamilies;
+  spacing: typeof spacing;
+  radius: typeof radius;
+  shadows: typeof shadows;
+  motion: typeof motion;
+  setThemePreference: (pref: ThemePreference) => void;
   toggleTheme: () => void;
 };
 
@@ -32,48 +50,73 @@ type ThemeProviderProps = {
 };
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
-  const [mode, setMode] = useState<ThemeMode>("light");
+  const systemColorScheme = useColorScheme();
+  const [preference, setPreferenceState] = useState<ThemePreference>("system");
 
-  // Load saved theme preference when the app opens.
+  // Load persisted theme preference (system | light | dark) from AsyncStorage.
   useEffect(() => {
     let isMounted = true;
 
-    async function loadSavedTheme() {
+    async function loadPreference() {
       try {
-        const savedMode = await getPreference(THEME_PREF_KEY);
+        const stored = await AsyncStorage.getItem(THEME_STORAGE_KEY);
 
-        if (isMounted && (savedMode === "light" || savedMode === "dark")) {
-          setMode(savedMode);
+        if (
+          isMounted &&
+          (stored === "system" || stored === "light" || stored === "dark")
+        ) {
+          setPreferenceState(stored);
         }
       } catch (error) {
         console.log("Unable to load theme preference:", error);
       }
     }
 
-    void loadSavedTheme();
+    void loadPreference();
 
     return () => {
       isMounted = false;
     };
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setMode((currentMode) => {
-      const nextMode: ThemeMode = currentMode === "light" ? "dark" : "light";
-      void savePreference(THEME_PREF_KEY, nextMode);
-      return nextMode;
+  const setThemePreference = useCallback((nextPref: ThemePreference) => {
+    setPreferenceState(nextPref);
+    void AsyncStorage.setItem(THEME_STORAGE_KEY, nextPref).catch((error) => {
+      console.log("Unable to save theme preference:", error);
     });
   }, []);
 
-  const theme = mode === "light" ? lightTheme : darkTheme;
+  const mode: ThemeMode =
+    preference === "system"
+      ? systemColorScheme === "dark"
+        ? "dark"
+        : "light"
+      : preference;
 
-  const contextValue = useMemo(
+  const toggleTheme = useCallback(() => {
+    const nextMode: ThemePreference = mode === "light" ? "dark" : "light";
+    setThemePreference(nextMode);
+  }, [mode, setThemePreference]);
+
+  const colors = mode === "light" ? lightColors : darkColors;
+
+  const contextValue = useMemo<ThemeContextType>(
     () => ({
+      preference,
       mode,
-      theme,
+      isDark: mode === "dark",
+      theme: colors,
+      colors,
+      typography,
+      fontFamilies,
+      spacing,
+      radius,
+      shadows,
+      motion,
+      setThemePreference,
       toggleTheme,
     }),
-    [mode, theme, toggleTheme],
+    [preference, mode, colors, setThemePreference, toggleTheme],
   );
 
   return (
