@@ -4,10 +4,19 @@ import { getDatabase } from "../database";
 
 import type {
   Memory,
+  MemoryCategory,
   CreateMemoryInput,
   UpdateMemoryInput,
   MemoryPhoto,
 } from "../../types/memory";
+
+// Filters supported by the Timeline.
+export type MemoryFilters = {
+  categories?: MemoryCategory[];
+  startDate?: string;
+  endDate?: string;
+  searchText?: string;
+};
 
 // Convert the database integer into a TypeScript number.
 function normalizeMemory(row: Memory): Memory {
@@ -18,13 +27,11 @@ function normalizeMemory(row: Memory): Memory {
 }
 
 // Add or update one pending synchronization operation.
-// A create followed by an update must remain a create.
 async function enqueueSync(
   memoryId: string,
   operation: "create" | "update" | "delete",
 ) {
   const db = await getDatabase();
-
   const queuedAt = new Date().toISOString();
 
   await db.runAsync(
@@ -57,9 +64,7 @@ async function enqueueSync(
 // CREATE MEMORY
 export async function createMemory(input: CreateMemoryInput): Promise<Memory> {
   const db = await getDatabase();
-
   const id = Crypto.randomUUID();
-
   const now = new Date().toISOString();
 
   const memory: Memory = {
@@ -68,14 +73,11 @@ export async function createMemory(input: CreateMemoryInput): Promise<Memory> {
     description: input.description.trim(),
     memory_date: input.memory_date,
     category: input.category,
-
     latitude: input.latitude ?? null,
     longitude: input.longitude ?? null,
     location_name: input.location_name ?? null,
-
     created_at: now,
     updated_at: now,
-
     deleted: 0,
     sync_status: "pending",
   };
@@ -84,18 +86,9 @@ export async function createMemory(input: CreateMemoryInput): Promise<Memory> {
     await db.runAsync(
       `
         INSERT INTO memories (
-          id,
-          title,
-          description,
-          memory_date,
-          category,
-          latitude,
-          longitude,
-          location_name,
-          created_at,
-          updated_at,
-          deleted,
-          sync_status
+          id, title, description, memory_date, category,
+          latitude, longitude, location_name,
+          created_at, updated_at, deleted, sync_status
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
@@ -135,23 +128,56 @@ export async function getAllMemories(): Promise<Memory[]> {
   return rows.map(normalizeMemory);
 }
 
-// GET A PAGINATED LIST OF ACTIVE MEMORIES
+// GET FILTERED AND SEARCHED MEMORIES WITH PAGINATION
 export async function getMemoriesPage(
   limit: number,
   offset: number,
+  filters?: MemoryFilters,
 ): Promise<Memory[]> {
   const db = await getDatabase();
+
+  const conditions: string[] = ["deleted = 0"];
+  const values: (string | number)[] = [];
+
+  if (filters?.categories && filters.categories.length > 0) {
+    const placeholders = filters.categories.map(() => "?").join(", ");
+
+    conditions.push(`category IN (${placeholders})`);
+    values.push(...filters.categories);
+  }
+
+  if (filters?.startDate) {
+    conditions.push("memory_date >= ?");
+    values.push(filters.startDate);
+  }
+
+  if (filters?.endDate) {
+    conditions.push("memory_date <= ?");
+    values.push(filters.endDate);
+  }
+
+  // Search both title and description.
+  if (filters?.searchText?.trim()) {
+    const searchPattern = `%${filters.searchText.trim()}%`;
+
+    conditions.push(
+      "(title LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE)",
+    );
+
+    values.push(searchPattern, searchPattern);
+  }
+
+  values.push(limit, offset);
 
   const rows = await db.getAllAsync<Memory>(
     `
       SELECT *
       FROM memories
-      WHERE deleted = 0
+      WHERE ${conditions.join(" AND ")}
       ORDER BY memory_date DESC, created_at DESC
       LIMIT ? OFFSET ?
     `,
-    limit,
-    offset,
+    ...values,
   );
 
   return rows.map(normalizeMemory);
@@ -179,7 +205,6 @@ export async function updateMemory(
   input: UpdateMemoryInput,
 ): Promise<Memory | null> {
   const db = await getDatabase();
-
   const existingMemory = await getMemoryById(memoryId);
 
   if (!existingMemory) {
@@ -188,8 +213,6 @@ export async function updateMemory(
 
   const updatedAt = new Date().toISOString();
 
-  // Whitelist allowed columns to avoid dynamically inserting
-  // arbitrary column names into SQL.
   const allowedFields = [
     "title",
     "description",
@@ -246,7 +269,6 @@ export async function updateMemory(
 // SOFT DELETE MEMORY
 export async function deleteMemory(memoryId: string): Promise<boolean> {
   const db = await getDatabase();
-
   const existingMemory = await getMemoryById(memoryId);
 
   if (!existingMemory) {
@@ -293,14 +315,12 @@ export async function getMemoryPhotos(
 }
 
 // ADD PHOTO METADATA
-// The actual image file will be copied into permanent storage in Phase 5.
 export async function addMemoryPhoto(
   memoryId: string,
   filePath: string,
   sortOrder = 0,
 ): Promise<number> {
   const db = await getDatabase();
-
   const now = new Date().toISOString();
 
   const result = await db.runAsync(
