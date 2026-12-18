@@ -8,7 +8,7 @@ import TabNavigator from "./TabNavigator";
 
 import MemoryDetailsScreen from "../screens/memory/MemoryDetailsScreen";
 import EditMemoryScreen from "../screens/memory/EditMemoryScreen";
-import SelectLocationScreen from "../screens/memory/SelectLocationScreen";
+import SelectLocationScreen from "../screens/location/SelectLocationScreen";
 
 import { useTheme } from "../context/ThemeContext";
 

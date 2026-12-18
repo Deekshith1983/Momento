@@ -42,6 +42,8 @@ import type {
   MemoryPhoto,
 } from "../../types/memory";
 
+import type { Coordinate } from "../../navigation/navigationTypes";
+
 const CATEGORIES: MemoryCategory[] = [
   "Travel",
   "Family",
@@ -51,6 +53,7 @@ const CATEGORIES: MemoryCategory[] = [
 ];
 
 const MAX_PHOTOS = 10;
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 type FormValues = {
   title: string;
@@ -81,6 +84,9 @@ type FormAction =
       errors: FormErrors;
     }
   | {
+      type: "RESET_FORM";
+    }
+  | {
       type: "LOAD_MEMORY";
       memory: Memory;
     };
@@ -99,6 +105,30 @@ function getTodayDate(): string {
   const day = String(today.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
+}
+
+function getCalendarDays(date: Date): (number | null)[] {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const days: (number | null)[] = Array.from(
+    { length: new Date(year, month, 1).getDay() },
+    () => null,
+  );
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    days.push(day);
+  }
+
+  while (days.length < 42) {
+    days.push(null);
+  }
+
+  return days;
+}
+
+function formatCalendarDate(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 const initialState: FormState = {
@@ -143,6 +173,17 @@ function formReducer(state: FormState, action: FormAction): FormState {
       return {
         ...state,
         errors: action.errors,
+      };
+
+    case "RESET_FORM":
+      return {
+        values: {
+          title: "",
+          description: "",
+          memory_date: getTodayDate(),
+          category: "Other",
+        },
+        errors: {},
       };
 
     case "LOAD_MEMORY":
@@ -197,6 +238,10 @@ type MemoryFormScreenProps = {
   memoryId?: string;
   onCancel: () => void;
   onSaved: () => void;
+  onChooseLocation: (
+    initialCoordinate: Coordinate | null,
+    onSelect: (coordinate: Coordinate) => void,
+  ) => void;
 };
 
 export default function MemoryFormScreen({
@@ -204,10 +249,15 @@ export default function MemoryFormScreen({
   memoryId,
   onCancel,
   onSaved,
+  onChooseLocation,
 }: MemoryFormScreenProps) {
   const { theme } = useTheme();
 
   const [state, dispatch] = useReducer(formReducer, initialState);
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  });
 
   const [isLoading, setIsLoading] = useState(mode === "edit");
   const [isSaving, setIsSaving] = useState(false);
@@ -224,6 +274,9 @@ export default function MemoryFormScreen({
 
   // Prevent successfully saved photos from being inserted twice on retry.
   const [savedPhotoUris, setSavedPhotoUris] = useState<string[]>([]);
+
+  const [selectedCoordinate, setSelectedCoordinate] =
+    useState<Coordinate | null>(null);
 
   const isEditMode = mode === "edit";
 
@@ -272,6 +325,16 @@ export default function MemoryFormScreen({
           type: "LOAD_MEMORY",
           memory,
         });
+        const [year, month] = memory.memory_date.split("-").map(Number);
+        setCalendarMonth(new Date(year, month - 1, 1));
+        setSelectedCoordinate(
+          memory.latitude !== null && memory.longitude !== null
+            ? {
+                latitude: memory.latitude,
+                longitude: memory.longitude,
+              }
+            : null,
+        );
 
         setExistingPhotos(photos);
 
@@ -305,6 +368,24 @@ export default function MemoryFormScreen({
       field,
       value,
     });
+  }
+
+  function changeCalendarMonth(amount: number) {
+    setCalendarMonth(
+      (current) =>
+        new Date(current.getFullYear(), current.getMonth() + amount, 1),
+    );
+  }
+
+  function handleSelectDate(day: number) {
+    handleFieldChange(
+      "memory_date",
+      formatCalendarDate(
+        calendarMonth.getFullYear(),
+        calendarMonth.getMonth(),
+        day,
+      ),
+    );
   }
 
   function addPickedPhotos(assets: ImagePicker.ImagePickerAsset[]) {
@@ -409,6 +490,12 @@ export default function MemoryFormScreen({
     );
   }
 
+  function handleSelectLocation() {
+    onChooseLocation(selectedCoordinate, (coordinate) => {
+      setSelectedCoordinate(coordinate);
+    });
+  }
+
   async function handleSave() {
     const errors = validateForm(state.values);
 
@@ -430,6 +517,10 @@ export default function MemoryFormScreen({
         description: state.values.description.trim(),
         memory_date: state.values.memory_date,
         category: state.values.category,
+
+        latitude: selectedCoordinate?.latitude ?? null,
+        longitude: selectedCoordinate?.longitude ?? null,
+        location_name: null,
       };
 
       let targetMemoryId = memoryId || createdMemoryId;
@@ -479,6 +570,18 @@ export default function MemoryFormScreen({
           await removeMemoryPhoto(photo.id);
           deletePermanentPhoto(photo.file_path);
         }
+      }
+
+      if (!isEditMode) {
+        dispatch({ type: "RESET_FORM" });
+        const today = new Date();
+        setCalendarMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+        setSelectedCoordinate(null);
+        setExistingPhotos([]);
+        setRemovedPhotoIds([]);
+        setNewPhotos([]);
+        setCreatedMemoryId(null);
+        setSavedPhotoUris([]);
       }
 
       onSaved();
@@ -591,34 +694,108 @@ export default function MemoryFormScreen({
           <View style={styles.fieldContainer}>
             <AppText variant="subtitle">Memory Date *</AppText>
 
-            <TextInput
-              value={state.values.memory_date}
-              onChangeText={(value) => handleFieldChange("memory_date", value)}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={theme.muted}
+            <View
               style={[
-                styles.input,
+                styles.calendarContainer,
                 {
                   backgroundColor: theme.card,
-                  color: theme.text,
                   borderColor: state.errors.memory_date
                     ? theme.danger
                     : theme.border,
                 },
               ]}
-              maxLength={10}
-              keyboardType="numbers-and-punctuation"
-            />
+            >
+              <View style={styles.calendarHeader}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous month"
+                  onPress={() => changeCalendarMonth(-1)}
+                  style={styles.calendarNavigationButton}
+                >
+                  <AppText color={theme.text} variant="subtitle">
+                    ‹
+                  </AppText>
+                </Pressable>
 
-            <AppText color={theme.muted} variant="caption">
-              Use YYYY-MM-DD, for example 2026-12-18.
-            </AppText>
+                <AppText variant="subtitle">
+                  {calendarMonth.toLocaleDateString(undefined, {
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </AppText>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Next month"
+                  onPress={() => changeCalendarMonth(1)}
+                  style={styles.calendarNavigationButton}
+                >
+                  <AppText color={theme.text} variant="subtitle">
+                    ›
+                  </AppText>
+                </Pressable>
+              </View>
+
+              <View style={styles.calendarGrid}>
+                {WEEKDAYS.map((weekday) => (
+                  <View key={weekday} style={styles.calendarCell}>
+                    <AppText color={theme.muted} variant="caption">
+                      {weekday}
+                    </AppText>
+                  </View>
+                ))}
+
+                {getCalendarDays(calendarMonth).map((day, index) => {
+                  if (day === null) {
+                    return (
+                      <View
+                        key={`empty-${index}`}
+                        style={styles.calendarCell}
+                      />
+                    );
+                  }
+
+                  const dateValue = formatCalendarDate(
+                    calendarMonth.getFullYear(),
+                    calendarMonth.getMonth(),
+                    day,
+                  );
+                  const isSelected = state.values.memory_date === dateValue;
+
+                  return (
+                    <Pressable
+                      key={dateValue}
+                      accessibilityRole="button"
+                      accessibilityLabel={dateValue}
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => handleSelectDate(day)}
+                      style={[
+                        styles.calendarCell,
+                        styles.calendarDay,
+                        isSelected && { backgroundColor: theme.primary },
+                      ]}
+                    >
+                      <AppText
+                        color={isSelected ? "#FFFFFF" : theme.text}
+                        variant="caption"
+                      >
+                        {day}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
 
             {state.errors.memory_date ? (
               <AppText color={theme.danger} variant="caption">
                 {state.errors.memory_date}
               </AppText>
-            ) : null}
+            ) : (
+              <AppText color={theme.muted} variant="caption">
+                Selected: {state.values.memory_date}
+              </AppText>
+            )}
           </View>
 
           <View style={styles.fieldContainer}>
@@ -654,6 +831,49 @@ export default function MemoryFormScreen({
                 );
               })}
             </View>
+          </View>
+
+          <View style={styles.fieldContainer}>
+            <AppText variant="subtitle">Memory Location</AppText>
+
+            {selectedCoordinate ? (
+              <>
+                <AppText color={theme.muted} variant="caption">
+                  Latitude: {selectedCoordinate.latitude.toFixed(6)}
+                </AppText>
+
+                <AppText color={theme.muted} variant="caption">
+                  Longitude: {selectedCoordinate.longitude.toFixed(6)}
+                </AppText>
+
+                <AppButton
+                  title="Change Location"
+                  onPress={handleSelectLocation}
+                  variant="outline"
+                  disabled={isSaving}
+                />
+
+                <AppButton
+                  title="Remove Location"
+                  onPress={() => setSelectedCoordinate(null)}
+                  variant="outline"
+                  disabled={isSaving}
+                />
+              </>
+            ) : (
+              <>
+                <AppText color={theme.muted} variant="caption">
+                  No location selected for this memory.
+                </AppText>
+
+                <AppButton
+                  title="Select Location"
+                  onPress={handleSelectLocation}
+                  variant="outline"
+                  disabled={isSaving}
+                />
+              </>
+            )}
           </View>
 
           <View style={styles.fieldContainer}>
@@ -785,6 +1005,37 @@ const styles = StyleSheet.create({
   },
   descriptionInput: {
     minHeight: 120,
+  },
+  calendarContainer: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 8,
+  },
+  calendarHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 4,
+    marginBottom: 8,
+  },
+  calendarNavigationButton: {
+    width: 40,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  calendarGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  calendarCell: {
+    width: "14.2857%",
+    aspectRatio: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  calendarDay: {
+    borderRadius: 24,
   },
   categoryContainer: {
     flexDirection: "row",

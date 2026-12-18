@@ -135,6 +135,28 @@ export async function getAllMemories(): Promise<Memory[]> {
   return rows.map(normalizeMemory);
 }
 
+// GET A PAGINATED LIST OF ACTIVE MEMORIES
+export async function getMemoriesPage(
+  limit: number,
+  offset: number,
+): Promise<Memory[]> {
+  const db = await getDatabase();
+
+  const rows = await db.getAllAsync<Memory>(
+    `
+      SELECT *
+      FROM memories
+      WHERE deleted = 0
+      ORDER BY memory_date DESC, created_at DESC
+      LIMIT ? OFFSET ?
+    `,
+    limit,
+    offset,
+  );
+
+  return rows.map(normalizeMemory);
+}
+
 // GET MEMORY BY UUID
 export async function getMemoryById(memoryId: string): Promise<Memory | null> {
   const db = await getDatabase();
