@@ -1,258 +1,467 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  View,
+} from "react-native";
 
-import { ScrollView, StyleSheet, View } from "react-native";
+import {
+  CompositeNavigationProp,
+  useFocusEffect,
+  useNavigation,
+} from "@react-navigation/native";
+import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { Ionicons } from "@expo/vector-icons";
 
 import ScreenContainer from "../../components/common/ScreenContainer";
 import AppText from "../../components/common/AppText";
 import AppCard from "../../components/common/AppCard";
 import AppButton from "../../components/common/AppButton";
+import AppDialog from "../../components/common/AppDialog";
 
+import { useAuth } from "../../context/AuthContext";
+import { useSync } from "../../context/SyncContext";
 import { useTheme } from "../../context/ThemeContext";
+import { API_BASE_URL } from "../../services/apiClient";
+import { checkApiHealth } from "../../services/apiHealthService";
+import type {
+  MainTabParamList,
+  RootStackParamList,
+} from "../../navigation/navigationTypes";
 
-import {
-  createMemory,
-  getAllMemories,
-  updateMemory,
-  deleteMemory,
-} from "../../database/repositories/memoryRepository";
+type SettingsNavigationProp = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList, "Settings">,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
-import type { Memory } from "../../types/memory";
+function formatSyncTimestamp(isoString: string | null): string {
+  if (!isoString) {
+    return "Never synced";
+  }
+
+  const date = new Date(isoString);
+
+  if (Number.isNaN(date.getTime())) {
+    return isoString;
+  }
+
+  return date.toLocaleString();
+}
 
 export default function SettingsScreen() {
+  const navigation = useNavigation<SettingsNavigationProp>();
   const { mode, theme, toggleTheme } = useTheme();
+  const { user, isAuthenticated, authNotice, logout } = useAuth();
+  const {
+    isOnline,
+    isSyncing,
+    autoSyncEnabled,
+    stats,
+    lastSyncAt,
+    syncError,
+    lastSyncMessage,
+    syncNow,
+    refreshSyncStatus,
+    setAutoSyncEnabled,
+  } = useSync();
 
-  const [memories, setMemories] = useState<Memory[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isTestingConnection, setIsTestingConnection] = useState(false);
+  const [showLogoutDialog, setShowLogoutDialog] = useState(false);
+  const [connectionResult, setConnectionResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
-  // Load all active memories from SQLite.
-  const loadMemories = useCallback(async () => {
+  useFocusEffect(
+    useCallback(() => {
+      void refreshSyncStatus();
+    }, [refreshSyncStatus]),
+  );
+
+  async function handleTestConnection() {
     try {
-      setIsLoading(true);
-      setError(null);
+      setIsTestingConnection(true);
+      setConnectionResult(null);
 
-      const result = await getAllMemories();
-
-      setMemories(result);
+      const response = await checkApiHealth();
+      setConnectionResult({
+        ok: response.success && response.database === "connected",
+        message: `${response.message} (Database: ${response.database})`,
+      });
     } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Unable to load memories.",
-      );
+      setConnectionResult({
+        ok: false,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to connect to backend.",
+      });
     } finally {
-      setIsLoading(false);
+      setIsTestingConnection(false);
     }
-  }, []);
+  }
 
-  // Initialize the database when Settings is opened.
-  useEffect(() => {
-    void loadMemories();
-  }, [loadMemories]);
-
-  // CREATE
-  const handleCreateSample = async () => {
-    try {
-      setError(null);
-
-      await createMemory({
-        title: "My First Memory",
-        description: "This is my first memory saved using SQLite.",
-        memory_date: new Date().toISOString().slice(0, 10),
-        category: "Travel",
-        latitude: null,
-        longitude: null,
-        location_name: null,
-      });
-
-      await loadMemories();
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Unable to create memory.",
-      );
-    }
-  };
-
-  // UPDATE
-  const handleUpdateMemory = async () => {
-    try {
-      if (memories.length === 0) {
-        setError("Create a memory before updating.");
-        return;
-      }
-
-      setError(null);
-
-      const latestMemory = memories[0];
-
-      await updateMemory(latestMemory.id, {
-        title: "My Updated Memory",
-        description: "This memory was successfully updated in SQLite.",
-      });
-
-      await loadMemories();
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Unable to update memory.",
-      );
-    }
-  };
-
-  // SOFT DELETE
-  const handleDeleteMemory = async () => {
-    try {
-      if (memories.length === 0) {
-        setError("There are no memories to delete.");
-        return;
-      }
-
-      setError(null);
-
-      const latestMemory = memories[0];
-
-      await deleteMemory(latestMemory.id);
-
-      await loadMemories();
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Unable to delete memory.",
-      );
-    }
-  };
+  async function handleConfirmLogout() {
+    setShowLogoutDialog(false);
+    await logout();
+  }
 
   return (
-    <ScreenContainer style={styles.screen}>
+    <ScreenContainer edges={["top", "left", "right"]} style={styles.screen}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        <AppText variant="title">Settings</AppText>
+        <View style={styles.headerBlock}>
+          <AppText variant="headlineMedium">Settings</AppText>
+          <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
+            Manage your account, sync, and appearance.
+          </AppText>
+        </View>
 
-        <AppCard>
-          <AppText variant="subtitle">Appearance</AppText>
+        {/* ACCOUNT */}
+        <AppCard style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <Ionicons
+              name="person-circle-outline"
+              size={22}
+              color={theme.primary}
+            />
+            <AppText variant="titleMedium">Account</AppText>
+          </View>
 
-          <AppText color={theme.muted}>Current theme: {mode}</AppText>
+          {authNotice ? (
+            <View
+              style={[
+                styles.noticeBox,
+                {
+                  backgroundColor: theme.errorContainer,
+                  borderColor: theme.error,
+                },
+              ]}
+            >
+              <AppText variant="caption" color={theme.onErrorContainer}>
+                {authNotice}
+              </AppText>
+            </View>
+          ) : null}
+
+          {isAuthenticated && user ? (
+            <>
+              <View style={styles.row}>
+                <AppText color={theme.onSurfaceVariant}>Name</AppText>
+                <AppText variant="labelLarge">{user.name}</AppText>
+              </View>
+
+              <View style={styles.row}>
+                <AppText color={theme.onSurfaceVariant}>Email</AppText>
+                <AppText variant="bodyMedium">{user.email}</AppText>
+              </View>
+
+              <AppButton
+                title="Log Out"
+                variant="danger"
+                icon="log-out-outline"
+                onPress={() => setShowLogoutDialog(true)}
+                disabled={isSyncing}
+                style={styles.button}
+              />
+            </>
+          ) : (
+            <>
+              <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
+                You are currently using Memory Map offline. Log in or create an
+                account to back up and synchronize your memories.
+              </AppText>
+
+              <AppButton
+                title="Log In"
+                icon="log-in-outline"
+                onPress={() => navigation.navigate("Login")}
+                style={styles.button}
+              />
+
+              <AppButton
+                title="Create Account"
+                variant="tonal"
+                icon="person-add-outline"
+                onPress={() => navigation.navigate("Register")}
+                style={styles.button}
+              />
+            </>
+          )}
+        </AppCard>
+
+        {/* SYNCHRONIZATION */}
+        <AppCard style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <Ionicons name="sync-outline" size={22} color={theme.primary} />
+            <AppText variant="titleMedium">Synchronization</AppText>
+          </View>
+
+          <View style={styles.row}>
+            <AppText color={theme.onSurfaceVariant}>Connection</AppText>
+            <AppText
+              variant="labelLarge"
+              color={isOnline ? theme.success : theme.error}
+            >
+              {isOnline ? "Online" : "Offline"}
+            </AppText>
+          </View>
+
+          <View style={styles.row}>
+            <AppText color={theme.onSurfaceVariant}>Last synced</AppText>
+            <AppText variant="caption" color={theme.onSurface}>
+              {formatSyncTimestamp(lastSyncAt)}
+            </AppText>
+          </View>
+
+          <View style={styles.row}>
+            <AppText color={theme.onSurfaceVariant}>Saved memories</AppText>
+            <AppText variant="bodyMedium">
+              {stats.syncedMemories} / {stats.totalMemories} synced
+            </AppText>
+          </View>
+
+          <View style={styles.row}>
+            <AppText color={theme.onSurfaceVariant}>
+              Pending memory changes
+            </AppText>
+            <AppText
+              variant="labelLarge"
+              color={
+                stats.pendingChanges > 0
+                  ? theme.primary
+                  : theme.onSurfaceVariant
+              }
+            >
+              {stats.pendingChanges}
+            </AppText>
+          </View>
+
+          <View style={styles.row}>
+            <AppText color={theme.onSurfaceVariant}>
+              Pending photo changes
+            </AppText>
+            <AppText
+              variant="labelLarge"
+              color={
+                stats.pendingPhotos > 0 ? theme.primary : theme.onSurfaceVariant
+              }
+            >
+              {stats.pendingPhotos}
+            </AppText>
+          </View>
+
+          {stats.failedChanges > 0 ? (
+            <View style={styles.row}>
+              <AppText color={theme.error}>Failed operations</AppText>
+              <AppText variant="labelLarge" color={theme.error}>
+                {stats.failedChanges}
+              </AppText>
+            </View>
+          ) : null}
+
+          <View style={styles.switchRow}>
+            <View style={styles.switchLabel}>
+              <AppText variant="bodyMedium">Auto-Sync When Online</AppText>
+              <AppText variant="caption" color={theme.onSurfaceVariant}>
+                Sync automatically on startup and reconnect.
+              </AppText>
+            </View>
+
+            <Switch
+              value={autoSyncEnabled}
+              onValueChange={(value) => void setAutoSyncEnabled(value)}
+              trackColor={{
+                false: theme.surfaceContainerHigh,
+                true: theme.primary,
+              }}
+              thumbColor={
+                autoSyncEnabled ? theme.onPrimary : theme.onSurfaceVariant
+              }
+            />
+          </View>
+
+          {isSyncing ? (
+            <View style={styles.syncingRow}>
+              <ActivityIndicator size="small" color={theme.primary} />
+              <AppText color={theme.primary}>Synchronizing...</AppText>
+            </View>
+          ) : null}
+
+          {lastSyncMessage && !syncError ? (
+            <View
+              style={[
+                styles.noticeBox,
+                {
+                  backgroundColor: theme.successContainer,
+                  borderColor: theme.success,
+                },
+              ]}
+            >
+              <AppText variant="caption" color={theme.onSuccessContainer}>
+                {lastSyncMessage}
+              </AppText>
+            </View>
+          ) : null}
+
+          {syncError ? (
+            <View
+              style={[
+                styles.noticeBox,
+                {
+                  backgroundColor: theme.errorContainer,
+                  borderColor: theme.error,
+                },
+              ]}
+            >
+              <AppText variant="caption" color={theme.onErrorContainer}>
+                {syncError}
+              </AppText>
+            </View>
+          ) : null}
+
+          <AppButton
+            title={
+              isSyncing
+                ? "Syncing..."
+                : stats.failedChanges > 0
+                  ? "Retry Failed Operations"
+                  : "Sync Now"
+            }
+            icon="cloud-upload-outline"
+            onPress={() => void syncNow(true)}
+            disabled={isSyncing || !isAuthenticated}
+            style={styles.button}
+          />
+
+          <View style={styles.row}>
+            <AppText color={theme.onSurfaceVariant}>Server URL</AppText>
+            <AppText variant="caption" color={theme.onSurfaceVariant}>
+              {API_BASE_URL || "Not configured"}
+            </AppText>
+          </View>
+
+          {connectionResult ? (
+            <AppText
+              variant="caption"
+              color={connectionResult.ok ? theme.success : theme.error}
+            >
+              {connectionResult.message}
+            </AppText>
+          ) : null}
+
+          <AppButton
+            title={
+              isTestingConnection
+                ? "Testing Connection..."
+                : "Test Server Connection"
+            }
+            variant="outlined"
+            icon="pulse-outline"
+            onPress={() => void handleTestConnection()}
+            disabled={isTestingConnection}
+            style={styles.button}
+          />
+        </AppCard>
+
+        {/* APPEARANCE */}
+        <AppCard style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <Ionicons
+              name="color-palette-outline"
+              size={22}
+              color={theme.primary}
+            />
+            <AppText variant="titleMedium">Appearance</AppText>
+          </View>
+
+          <View style={styles.row}>
+            <AppText color={theme.onSurfaceVariant}>Current theme</AppText>
+            <AppText variant="labelLarge">
+              {mode === "light" ? "Light" : "Dark"}
+            </AppText>
+          </View>
 
           <AppButton
             title={
               mode === "light" ? "Switch to Dark Mode" : "Switch to Light Mode"
             }
+            variant="tonal"
+            icon={mode === "light" ? "moon-outline" : "sunny-outline"}
             onPress={toggleTheme}
             style={styles.button}
           />
         </AppCard>
-
-        <AppCard>
-          <AppText variant="subtitle">Database Testing</AppText>
-
-          <AppText color={theme.muted}>
-            Test our SQLite database and repository functions using sample
-            memories.
-          </AppText>
-
-          <AppButton
-            title="Create Sample Memory"
-            onPress={() => void handleCreateSample()}
-            style={styles.button}
-          />
-
-          <AppButton
-            title="Refresh Saved Memories"
-            variant="outline"
-            onPress={() => void loadMemories()}
-            style={styles.button}
-          />
-
-          <AppButton
-            title="Update Newest Memory"
-            variant="outline"
-            onPress={() => void handleUpdateMemory()}
-            style={styles.button}
-          />
-
-          <AppButton
-            title="Soft Delete Newest Memory"
-            variant="outline"
-            onPress={() => void handleDeleteMemory()}
-            style={styles.button}
-          />
-
-          <View style={styles.resultContainer}>
-            <AppText variant="subtitle">Database Results</AppText>
-
-            {isLoading && (
-              <AppText color={theme.muted}>Loading memories...</AppText>
-            )}
-
-            {error && <AppText color={theme.danger}>{error}</AppText>}
-
-            <AppText color={theme.primary}>
-              Total active memories: {memories.length}
-            </AppText>
-
-            {memories.map((memory) => (
-              <View
-                key={memory.id}
-                style={[
-                  styles.memoryItem,
-                  {
-                    borderBottomColor: theme.border,
-                  },
-                ]}
-              >
-                <AppText variant="subtitle">{memory.title}</AppText>
-
-                <AppText color={theme.muted}>{memory.description}</AppText>
-
-                <AppText variant="caption" color={theme.muted}>
-                  Category: {memory.category}
-                </AppText>
-
-                <AppText variant="caption" color={theme.muted}>
-                  ID: {memory.id}
-                </AppText>
-
-                <AppText variant="caption" color={theme.primary}>
-                  Sync status: {memory.sync_status}
-                </AppText>
-              </View>
-            ))}
-
-            {!isLoading && !error && memories.length === 0 && (
-              <AppText color={theme.muted}>
-                No memories found. Create a sample memory to test the database.
-              </AppText>
-            )}
-          </View>
-        </AppCard>
-
-        <AppCard>
-          <AppText variant="subtitle">Synchronization</AppText>
-
-          <AppText color={theme.muted}>
-            Backend synchronization will be implemented in Phase 12.
-          </AppText>
-        </AppCard>
       </ScrollView>
+
+      <AppDialog
+        visible={showLogoutDialog}
+        title="Log out?"
+        message="Your locally saved memories remain safe on this device. You can log back in anytime to sync."
+        confirmLabel="Log Out"
+        destructive
+        onConfirm={() => void handleConfirmLogout()}
+        onCancel={() => setShowLogoutDialog(false)}
+      />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
-    padding: 0,
+    paddingHorizontal: 0,
+    paddingTop: 0,
   },
   content: {
-    paddingBottom: 30,
+    padding: 16,
+    paddingBottom: 28,
+    gap: 16,
   },
-  button: {
-    marginTop: 12,
+  headerBlock: {
+    gap: 4,
   },
-  resultContainer: {
-    marginTop: 24,
+  card: {
     gap: 12,
   },
-  memoryItem: {
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    gap: 5,
+  cardTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 48,
+    marginTop: 4,
+  },
+  switchLabel: {
+    flex: 1,
+    gap: 2,
+  },
+  syncingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  noticeBox: {
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  button: {
+    marginTop: 2,
   },
 });

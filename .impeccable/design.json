@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T15:46:30+05:30",
+  "title": "Design System: Memory Map",
+  "extensions": {
+    "colorMeta": {
+      "atlas-cobalt": {
+        "role": "primary",
+        "displayName": "Atlas Cobalt",
+        "canonical": "#4267D5",
+        "tonalRamp": ["#16234d", "#1f326b", "#2a438e", "#3655b3", "#4267d5", "#6887e3", "#98aff0", "#d4defa"]
+      },
+      "atlas-cobalt-dark": {
+        "role": "primary",
+        "displayName": "Atlas Cobalt (Dark Mode)",
+        "canonical": "#86A5FF",
+        "tonalRamp": ["#1a284d", "#263a70", "#355099", "#4a6bc4", "#6688e8", "#86a5ff", "#afc5ff", "#e2ebff"]
+      },
+      "paper-mist": {
+        "role": "neutral",
+        "displayName": "Paper Mist",
+        "canonical": "#F8F9FC",
+        "tonalRamp": ["#1d2026", "#393e47", "#5a616e", "#808896", "#a8b0bd", "#cfd5df", "#eaedf3", "#f8f9fc"]
+      },
+      "pure-surface": {
+        "role": "neutral",
+        "displayName": "Pure Surface",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#202124", "#404247", "#62656b", "#868a91", "#abafb5", "#cfd2d7", "#eceef1", "#ffffff"]
+      },
+      "ink-navy": {
+        "role": "neutral",
+        "displayName": "Ink Navy",
+        "canonical": "#243B70",
+        "tonalRamp": ["#13203d", "#1c2d57", "#243b70", "#38538f", "#5670ab", "#7e95c7", "#b1c1e3", "#e4ebf7"]
+      },
+      "slate-muted": {
+        "role": "neutral",
+        "displayName": "Slate Muted",
+        "canonical": "#697386",
+        "tonalRamp": ["#1f2229", "#343944", "#4d5564", "#697386", "#8790a2", "#a7afbe", "#cad0da", "#eceef2"]
+      },
+      "mist-border": {
+        "role": "neutral",
+        "displayName": "Mist Border",
+        "canonical": "#E5E9F2",
+        "tonalRamp": ["#1e222b", "#373d4c", "#545d72", "#758098", "#98a2b8", "#bcc4d6", "#d6dce8", "#e5e9f2"]
+      },
+      "night-slate": {
+        "role": "neutral",
+        "displayName": "Night Slate",
+        "canonical": "#121826",
+        "tonalRamp": ["#0b0f18", "#121826", "#1e273d", "#2e3b59", "#46577d", "#687aa3", "#98a8cc", "#d3dcf0"]
+      },
+      "deep-harbor": {
+        "role": "neutral",
+        "displayName": "Deep Harbor",
+        "canonical": "#1C2638",
+        "tonalRamp": ["#101621", "#1c2638", "#293750", "#3a4d6e", "#52688c", "#748aad", "#a1b3cf", "#d7e0ee"]
+      },
+      "frost-ink": {
+        "role": "neutral",
+        "displayName": "Frost Ink",
+        "canonical": "#F1F4FA",
+        "tonalRamp": ["#1b2029", "#353c4a", "#525b6e", "#737d94", "#98a2b8", "#bcc4d6", "#dce1ec", "#f1f4fa"]
+      },
+      "steel-muted": {
+        "role": "neutral",
+        "displayName": "Steel Muted",
+        "canonical": "#A1AEC2",
+        "tonalRamp": ["#1e232b", "#353d4a", "#4f5b6e", "#6c7b93", "#8b9ab0", "#a1aec2", "#c7d0dd", "#eaeef4"]
+      },
+      "slate-border": {
+        "role": "neutral",
+        "displayName": "Slate Border",
+        "canonical": "#344258",
+        "tonalRamp": ["#151b26", "#232d3d", "#344258", "#485975", "#617596", "#8396b5", "#adbcda", "#dce3f0"]
+      },
+      "sage-emerald": {
+        "role": "semantic",
+        "displayName": "Sage Emerald",
+        "canonical": "#269B69",
+        "tonalRamp": ["#0f3d29", "#175e3f", "#1f7d54", "#269b69", "#42b583", "#6fd1a6", "#a8e6ca", "#dff7ec"]
+      },
+      "sage-emerald-dark": {
+        "role": "semantic",
+        "displayName": "Sage Emerald (Dark Mode)",
+        "canonical": "#55C995",
+        "tonalRamp": ["#123b28", "#1c593d", "#277a54", "#38a372", "#55c995", "#7fdab1", "#b0ebd0", "#e2f8ee"]
+      },
+      "crimson-coral": {
+        "role": "semantic",
+        "displayName": "Crimson Coral",
+        "canonical": "#DC4C4C",
+        "tonalRamp": ["#4d1616", "#732222", "#9c2f2f", "#c43d3d", "#dc4c4c", "#e67373", "#f2a6a6", "#fbe0e0"]
+      },
+      "coral-soft": {
+        "role": "semantic",
+        "displayName": "Coral Soft (Dark Mode)",
+        "canonical": "#FF7777",
+        "tonalRamp": ["#4d1919", "#752727", "#a13636", "#cf4a4a", "#f25f5f", "#ff7777", "#ffa8a8", "#ffe0e0"]
+      },
+      "cat-travel": {
+        "role": "secondary",
+        "displayName": "Travel Azure",
+        "canonical": "#2196F3",
+        "tonalRamp": ["#0c3659", "#125287", "#1970b8", "#2196f3", "#4dabf5", "#80c4f8", "#b5ddfb", "#e3f2fd"]
+      },
+      "cat-family": {
+        "role": "secondary",
+        "displayName": "Family Rose",
+        "canonical": "#E91E63",
+        "tonalRamp": ["#4f0a21", "#781033", "#a61647", "#d11b59", "#e91e63", "#ef5589", "#f591b3", "#fce4ec"]
+      },
+      "cat-milestone": {
+        "role": "secondary",
+        "displayName": "Milestone Plum",
+        "canonical": "#9C27B0",
+        "tonalRamp": ["#380e40", "#541561", "#731d85", "#9c27b0", "#b352c4", "#ca80d6", "#e0b3e8", "#f3e5f5"]
+      },
+      "cat-food": {
+        "role": "secondary",
+        "displayName": "Food Amber",
+        "canonical": "#FF9800",
+        "tonalRamp": ["#543200", "#804c00", "#ad6700", "#db8200", "#ff9800", "#ffb240", "#ffcf87", "#fff3e0"]
+      },
+      "cat-other": {
+        "role": "secondary",
+        "displayName": "Other Slate",
+        "canonical": "#607D8B",
+        "tonalRamp": ["#1e282d", "#314149", "#465c67", "#607d8b", "#7e98a5", "#9fb4be", "#c4d1d8", "#eceff1"]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "Screen headings and major section titles."
+      },
+      "subtitle": {
+        "displayName": "Subtitle",
+        "purpose": "Card headings, form labels, and Timeline month-year group headers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Memory descriptions, empty-state copy, and settings explanations."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Sync status indicators, coordinate readouts, field labels, and helper notes."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-surface-lift",
+        "value": "0 2px 6px rgba(0, 0, 0, 0.08)",
+        "purpose": "Subtle card lift paired with a 1px hairline border (Android elevation: 2)."
+      },
+      {
+        "name": "map-overlay-lift",
+        "value": "0 4px 12px rgba(0, 0, 0, 0.12)",
+        "purpose": "Floating map loading, error, and empty-state banners (Android elevation: 4)."
+      },
+      {
+        "name": "map-preview-lift",
+        "value": "0 6px 16px rgba(0, 0, 0, 0.14)",
+        "purpose": "Floating selected-memory preview card over MapView (Android elevation: 6)."
+      },
+      {
+        "name": "tab-bar-lift",
+        "value": "0 -2px 12px rgba(0, 0, 0, 0.10)",
+        "purpose": "Bottom tab navigation anchored above scroll surfaces (Android elevation: 8)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press-feedback",
+        "value": "120ms ease-out",
+        "purpose": "Opacity dim from 1 to 0.8 on button and chip press."
+      },
+      {
+        "name": "map-camera-animate",
+        "value": "800ms ease-in-out",
+        "purpose": "MapView animateToRegion transition when centering on current GPS location."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-portrait",
+        "value": "360px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main call-to-action button with 48px minimum tap target and 12px radius.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Save Memory</button>",
+      "css": ".ds-btn-primary { min-height: 48px; padding: 12px 20px; border-radius: 12px; border: 1px solid #4267D5; background: #4267D5; color: #FFFFFF; font-family: system-ui, -apple-system, sans-serif; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; } .ds-btn-primary:hover { opacity: 0.92; } .ds-btn-primary:focus-visible { outline: 2px solid #86A5FF; outline-offset: 2px; } .ds-btn-primary:active { opacity: 0.8; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action button with 1px Atlas Cobalt border and transparent surface.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\">Sync Now</button>",
+      "css": ".ds-btn-outline { min-height: 48px; padding: 12px 20px; border-radius: 12px; border: 1px solid #4267D5; background: transparent; color: #4267D5; font-family: system-ui, -apple-system, sans-serif; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity 120ms ease-out; } .ds-btn-outline:hover { background: rgba(66, 103, 213, 0.06); } .ds-btn-outline:focus-visible { outline: 2px solid #86A5FF; outline-offset: 2px; } .ds-btn-outline:active { opacity: 0.8; }"
+    },
+    {
+      "name": "Memory Card",
+      "kind": "card",
+      "refersTo": "card-default",
+      "description": "Crisp 1px-bordered card surface with subtle elevation for memories and settings.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Sunset at Lake Como</div><div class=\"ds-card-meta\">18 Dec 2026 &middot; Travel</div><div class=\"ds-card-body\">Walked along the pier before dusk.</div></div>",
+      "css": ".ds-card { background: #FFFFFF; color: #243B70; border: 1px solid #E5E9F2; border-radius: 16px; padding: 18px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; gap: 6px; } .ds-card-title { font-size: 19px; font-weight: 600; color: #243B70; } .ds-card-meta { font-size: 12px; color: #697386; } .ds-card-body { font-size: 15px; line-height: 1.53; color: #243B70; }"
+    },
+    {
+      "name": "Form Text Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Clean 1px-bordered input field used across memory forms, filters, and auth screens.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Enter memory title...\" />",
+      "css": ".ds-input { width: 100%; box-sizing: border-box; background: transparent; color: #243B70; border: 1px solid #E5E9F2; border-radius: 10px; padding: 12px 14px; font-family: system-ui, -apple-system, sans-serif; font-size: 15px; } .ds-input::placeholder { color: #697386; } .ds-input:hover { border-color: #697386; } .ds-input:focus-visible { outline: none; border-color: #4267D5; box-shadow: 0 0 0 2px rgba(66, 103, 213, 0.2); } .ds-input:active { border-color: #4267D5; }"
+    },
+    {
+      "name": "Category Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip-default",
+      "description": "Pill-shaped category selector with semantic dot indicator.",
+      "html": "<div class=\"ds-chip-row\"><button class=\"ds-chip ds-chip--active\" type=\"button\"><span class=\"ds-chip-dot ds-chip-dot--active\"></span>Travel</button><button class=\"ds-chip\" type=\"button\"><span class=\"ds-chip-dot\"></span>Family</button></div>",
+      "css": ".ds-chip-row { display: flex; gap: 8px; flex-wrap: wrap; } .ds-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 20px; border: 1px solid #E91E63; background: transparent; color: #E91E63; font-family: system-ui, -apple-system, sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; } .ds-chip--active { border-color: #2196F3; background: #2196F3; color: #FFFFFF; } .ds-chip-dot { width: 8px; height: 8px; border-radius: 4px; background: #E91E63; } .ds-chip-dot--active { background: #FFFFFF; } .ds-chip:hover { opacity: 0.9; } .ds-chip:focus-visible { outline: 2px solid #86A5FF; outline-offset: 2px; } .ds-chip:active { opacity: 0.8; }"
+    },
+    {
+      "name": "Bottom Tab Bar",
+      "kind": "nav",
+      "refersTo": "tab-bar",
+      "description": "64px bottom navigation bar with outline icons and Atlas Cobalt active tint.",
+      "html": "<nav class=\"ds-tab-bar\"><button class=\"ds-tab ds-tab--active\" type=\"button\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg><span>Timeline</span></button><button class=\"ds-tab\" type=\"button\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><polygon points=\"3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21\"/></svg><span>Map</span></button></nav>",
+      "css": ".ds-tab-bar { height: 64px; padding: 6px 12px; background: #FFFFFF; border-top: 1px solid #E5E9F2; box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.1); display: flex; justify-content: space-around; align-items: center; font-family: system-ui, -apple-system, sans-serif; } .ds-tab { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; background: transparent; border: none; color: #697386; font-size: 11px; font-weight: 600; cursor: pointer; padding: 4px 10px; } .ds-tab--active { color: #4267D5; } .ds-tab:hover { opacity: 0.85; } .ds-tab:focus-visible { outline: 2px solid #86A5FF; border-radius: 8px; } .ds-tab:active { opacity: 0.75; }"
+    },
+    {
+      "name": "Map Preview Card",
+      "kind": "custom",
+      "refersTo": "card-default",
+      "description": "Floating marker preview card docked above the bottom edge of MapView.",
+      "html": "<div class=\"ds-map-preview\"><div class=\"ds-map-preview-header\"><span class=\"ds-map-dot\"></span><span class=\"ds-map-cat\">Travel</span></div><div class=\"ds-map-title\">Old Harbor Pier</div><div class=\"ds-map-date\">18 Dec 2026</div><button class=\"ds-map-cta\" type=\"button\">View Memory Details</button></div>",
+      "css": ".ds-map-preview { background: #FFFFFF; border: 1px solid #E5E9F2; border-radius: 16px; padding: 16px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14); font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; gap: 6px; } .ds-map-preview-header { display: flex; align-items: center; gap: 7px; } .ds-map-dot { width: 10px; height: 10px; border-radius: 5px; background: #2196F3; } .ds-map-cat { font-size: 12px; font-weight: 600; color: #697386; } .ds-map-title { font-size: 18px; font-weight: 700; color: #243B70; } .ds-map-date { font-size: 13px; color: #697386; } .ds-map-cta { margin-top: 8px; padding: 12px; border-radius: 9px; border: none; background: #4267D5; color: #FFFFFF; font-size: 14px; font-weight: 600; cursor: pointer; } .ds-map-cta:hover { opacity: 0.92; } .ds-map-cta:focus-visible { outline: 2px solid #86A5FF; outline-offset: 2px; } .ds-map-cta:active { opacity: 0.8; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Field Journal",
+    "overview": "Memory Map is built like a calm, reliable field journal where personal writing, photographs, and geographic coordinates sit together without visual clutter. Because users open the app both outdoors on the move and offline when revisiting past trips, every screen prioritizes immediate legibility, generous touch targets, and quiet structure over decorative chrome.\n\nThe system pairs cool archival paper neutrals in light mode with deep night-slate surfaces in dark mode, anchored by Atlas Cobalt for primary actions and restrained category pigments reserved strictly for memory pins and filter chips. Rather than relying on heavy gradients or dramatic floating stacks, the interface stays Crisp & Layered: subtle 1px hairline borders define containers cleanly across both themes, while modest elevation lifts only interactive cards and map overlays.",
+    "keyCharacteristics": [
+      "Calm Archival Surfaces: Cool off-white Paper Mist (#F8F9FC) and crisp white cards in light mode, paired with Night Slate (#121826) and Deep Harbor (#1C2638) in dark mode.",
+      "Purposeful Color Restraint: Atlas Cobalt leads all interactive actions while vivid category hues appear only on map markers, dots, and filter chips.",
+      "Crisp & Layered Depth: Hairline 1px borders carry structure everywhere; gentle elevation separates cards and map overlays from the canvas.",
+      "Mobile-First Ergonomics: Minimum 48px button heights, 20px screen gutters, and platform-native System typography tuned for fast scanning."
+    ],
+    "rules": [
+      {
+        "name": "The Category-Only Pigment Rule",
+        "body": "Category hues (#2196F3, #E91E63, #9C27B0, #FF9800, #607D8B) are reserved strictly for map markers, filter chips, and category labels; never use them as full-screen backgrounds or primary CTA fills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hairline-First Depth Rule",
+        "body": "Pair every AppCard and map preview card with a 1px theme border (#E5E9F2 light / #344258 dark) before adding shadow or elevation so containers stay crisp in dark mode where shadows naturally recede.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do read every surface, text, border, and semantic color from useTheme() so light and dark modes stay synchronized across all screens.",
+      "Do align interactive sizing and ergonomics with Android Material Design 3: keep AppButton and tappable controls at least 48dp (48px) tall and wrap screen content in ScreenContainer (20px padding with SafeAreaView system-inset handling).",
+      "Do wrap scrollable forms with KeyboardAvoidingView and preserve native Android back-gesture and system-bar behavior across screens.",
+      "Do pair cards and floating map overlays with a 1px border (theme.border) alongside modest elevation (2–6).",
+      "Do use category colors strictly for category dots, filter chips, and map pins so Atlas Cobalt remains the clear primary action color."
+    ],
+    "donts": [
+      "Don't hardcode light-mode hex values (#202938, #697386, #A0A7B4) in inputs or screens; use theme.text, theme.muted, and theme.border instead.",
+      "Don't stack heavy drop shadows on dark-mode cards or introduce decorative gradients behind journal text.",
+      "Don't shrink primary buttons below 48dp (48px) height, obscure form inputs under the Android keyboard, or compress form field gaps below 6px."
+    ]
+  }
+}

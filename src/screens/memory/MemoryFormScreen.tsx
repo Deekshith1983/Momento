@@ -9,13 +9,15 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
 
+import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 
 import AppButton from "../../components/common/AppButton";
+import AppCard from "../../components/common/AppCard";
+import AppInput from "../../components/common/AppInput";
 import AppText from "../../components/common/AppText";
 import ScreenContainer from "../../components/common/ScreenContainer";
 
@@ -543,7 +545,7 @@ export default function MemoryFormScreen({
           continue;
         }
 
-        const permanentPath = await savePhotoPermanently(
+        const savedPhoto = await savePhotoPermanently(
           photo.uri,
           targetMemoryId,
           photo.fileName,
@@ -552,14 +554,15 @@ export default function MemoryFormScreen({
         try {
           await addMemoryPhoto(
             targetMemoryId,
-            permanentPath,
+            savedPhoto.filePath,
             existingPhotos.length + index,
+            savedPhoto.thumbnailPath,
           );
 
           setSavedPhotoUris((current) => [...current, photo.uri]);
         } catch (error) {
           // Avoid leaving an unreferenced copied file behind.
-          deletePermanentPhoto(permanentPath);
+          deletePermanentPhoto(savedPhoto.filePath, savedPhoto.thumbnailPath);
           throw error;
         }
       }
@@ -568,7 +571,7 @@ export default function MemoryFormScreen({
       for (const photo of existingPhotos) {
         if (removedPhotoIds.includes(photo.id)) {
           await removeMemoryPhoto(photo.id);
-          deletePermanentPhoto(photo.file_path);
+          deletePermanentPhoto(photo.file_path, photo.thumbnail_path);
         }
       }
 
@@ -598,110 +601,94 @@ export default function MemoryFormScreen({
 
   if (isLoading) {
     return (
-      <ScreenContainer style={styles.centered}>
+      <ScreenContainer
+        edges={isEditMode ? ["bottom", "left", "right"] : ["top", "left", "right"]}
+        style={styles.centered}
+      >
         <ActivityIndicator size="large" color={theme.primary} />
-        <AppText color={theme.muted}>Loading memory...</AppText>
+        <AppText color={theme.onSurfaceVariant}>Loading memory...</AppText>
       </ScreenContainer>
     );
   }
 
   return (
-    <ScreenContainer style={styles.screen}>
+    <ScreenContainer
+      edges={isEditMode ? ["bottom", "left", "right"] : ["top", "left", "right"]}
+      style={styles.screen}
+    >
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={isEditMode ? 88 : 0}
       >
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <AppText variant="title">
-            {isEditMode ? "Edit Memory" : "Create Memory"}
-          </AppText>
+          <View style={styles.headerBlock}>
+            <AppText variant="headlineMedium">
+              {isEditMode ? "Edit Memory" : "Create Memory"}
+            </AppText>
 
-          <AppText color={theme.muted}>
-            {isEditMode
-              ? "Update the details of your memory."
-              : "Capture a moment worth remembering."}
-          </AppText>
+            <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
+              {isEditMode
+                ? "Update the details of your memory."
+                : "Capture a moment worth remembering."}
+            </AppText>
+          </View>
 
           {screenError ? (
             <View
               style={[
                 styles.errorContainer,
-                { backgroundColor: theme.surface },
+                {
+                  backgroundColor: theme.errorContainer,
+                  borderColor: theme.error,
+                },
               ]}
             >
-              <AppText color={theme.danger}>{screenError}</AppText>
+              <AppText variant="bodyMedium" color={theme.onErrorContainer}>
+                {screenError}
+              </AppText>
             </View>
           ) : null}
 
-          <View style={styles.fieldContainer}>
-            <AppText variant="subtitle">Memory Title *</AppText>
-
-            <TextInput
+          <AppCard style={styles.sectionCard}>
+            <AppInput
+              label="Memory Title *"
               value={state.values.title}
               onChangeText={(value) => handleFieldChange("title", value)}
               placeholder="e.g. My first trip to Goa"
-              placeholderTextColor={theme.muted}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: theme.card,
-                  color: theme.text,
-                  borderColor: state.errors.title ? theme.danger : theme.border,
-                },
-              ]}
+              error={state.errors.title}
               maxLength={100}
               returnKeyType="next"
             />
 
-            {state.errors.title ? (
-              <AppText color={theme.danger} variant="caption">
-                {state.errors.title}
-              </AppText>
-            ) : null}
-          </View>
-
-          <View style={styles.fieldContainer}>
-            <AppText variant="subtitle">Description</AppText>
-
-            <TextInput
+            <AppInput
+              label="Description"
               value={state.values.description}
               onChangeText={(value) => handleFieldChange("description", value)}
               placeholder="Write about this memory..."
-              placeholderTextColor={theme.muted}
               multiline
               textAlignVertical="top"
-              style={[
-                styles.input,
-                styles.descriptionInput,
-                {
-                  backgroundColor: theme.card,
-                  color: theme.text,
-                  borderColor: theme.border,
-                },
-              ]}
+              helperText={`${state.values.description.length}/2000 characters`}
+              style={styles.descriptionInput}
               maxLength={2000}
             />
+          </AppCard>
 
-            <AppText color={theme.muted} variant="caption">
-              {state.values.description.length}/2000 characters
-            </AppText>
-          </View>
-
-          <View style={styles.fieldContainer}>
-            <AppText variant="subtitle">Memory Date *</AppText>
+          <AppCard style={styles.sectionCard}>
+            <AppText variant="titleMedium">Memory Date *</AppText>
 
             <View
               style={[
                 styles.calendarContainer,
                 {
-                  backgroundColor: theme.card,
+                  backgroundColor: theme.surfaceContainerLowest,
                   borderColor: state.errors.memory_date
-                    ? theme.danger
-                    : theme.border,
+                    ? theme.error
+                    : theme.outlineVariant,
                 },
               ]}
             >
@@ -709,15 +696,18 @@ export default function MemoryFormScreen({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Previous month"
+                  android_ripple={{ color: theme.ripple, borderless: true }}
                   onPress={() => changeCalendarMonth(-1)}
                   style={styles.calendarNavigationButton}
                 >
-                  <AppText color={theme.text} variant="subtitle">
-                    ‹
-                  </AppText>
+                  <Ionicons
+                    name="chevron-back"
+                    size={22}
+                    color={theme.onSurface}
+                  />
                 </Pressable>
 
-                <AppText variant="subtitle">
+                <AppText variant="titleMedium">
                   {calendarMonth.toLocaleDateString(undefined, {
                     month: "long",
                     year: "numeric",
@@ -727,19 +717,22 @@ export default function MemoryFormScreen({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Next month"
+                  android_ripple={{ color: theme.ripple, borderless: true }}
                   onPress={() => changeCalendarMonth(1)}
                   style={styles.calendarNavigationButton}
                 >
-                  <AppText color={theme.text} variant="subtitle">
-                    ›
-                  </AppText>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={22}
+                    color={theme.onSurface}
+                  />
                 </Pressable>
               </View>
 
               <View style={styles.calendarGrid}>
                 {WEEKDAYS.map((weekday) => (
                   <View key={weekday} style={styles.calendarCell}>
-                    <AppText color={theme.muted} variant="caption">
+                    <AppText color={theme.onSurfaceVariant} variant="caption">
                       {weekday}
                     </AppText>
                   </View>
@@ -768,6 +761,7 @@ export default function MemoryFormScreen({
                       accessibilityRole="button"
                       accessibilityLabel={dateValue}
                       accessibilityState={{ selected: isSelected }}
+                      android_ripple={{ color: theme.ripple, borderless: true }}
                       onPress={() => handleSelectDate(day)}
                       style={[
                         styles.calendarCell,
@@ -776,7 +770,7 @@ export default function MemoryFormScreen({
                       ]}
                     >
                       <AppText
-                        color={isSelected ? "#FFFFFF" : theme.text}
+                        color={isSelected ? theme.onPrimary : theme.onSurface}
                         variant="caption"
                       >
                         {day}
@@ -788,18 +782,18 @@ export default function MemoryFormScreen({
             </View>
 
             {state.errors.memory_date ? (
-              <AppText color={theme.danger} variant="caption">
+              <AppText color={theme.error} variant="caption">
                 {state.errors.memory_date}
               </AppText>
             ) : (
-              <AppText color={theme.muted} variant="caption">
+              <AppText color={theme.onSurfaceVariant} variant="caption">
                 Selected: {state.values.memory_date}
               </AppText>
             )}
-          </View>
+          </AppCard>
 
-          <View style={styles.fieldContainer}>
-            <AppText variant="subtitle">Category *</AppText>
+          <AppCard style={styles.sectionCard}>
+            <AppText variant="titleMedium">Category *</AppText>
 
             <View style={styles.categoryContainer}>
               {CATEGORIES.map((category) => {
@@ -808,6 +802,9 @@ export default function MemoryFormScreen({
                 return (
                   <Pressable
                     key={category}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
+                    android_ripple={{ color: theme.ripple }}
                     onPress={() =>
                       dispatch({
                         type: "SET_CATEGORY",
@@ -819,67 +816,75 @@ export default function MemoryFormScreen({
                       {
                         backgroundColor: isSelected
                           ? theme.primary
-                          : theme.card,
-                        borderColor: isSelected ? theme.primary : theme.border,
+                          : theme.surfaceContainerLowest,
+                        borderColor: isSelected
+                          ? theme.primary
+                          : theme.outline,
                       },
                     ]}
                   >
-                    <AppText color={isSelected ? "#FFFFFF" : theme.text}>
+                    <AppText
+                      variant="labelLarge"
+                      color={isSelected ? theme.onPrimary : theme.onSurface}
+                    >
                       {category}
                     </AppText>
                   </Pressable>
                 );
               })}
             </View>
-          </View>
+          </AppCard>
 
-          <View style={styles.fieldContainer}>
-            <AppText variant="subtitle">Memory Location</AppText>
+          <AppCard style={styles.sectionCard}>
+            <AppText variant="titleMedium">Memory Location</AppText>
 
             {selectedCoordinate ? (
               <>
-                <AppText color={theme.muted} variant="caption">
+                <AppText color={theme.onSurfaceVariant} variant="caption">
                   Latitude: {selectedCoordinate.latitude.toFixed(6)}
                 </AppText>
 
-                <AppText color={theme.muted} variant="caption">
+                <AppText color={theme.onSurfaceVariant} variant="caption">
                   Longitude: {selectedCoordinate.longitude.toFixed(6)}
                 </AppText>
 
                 <AppButton
                   title="Change Location"
+                  icon="location-outline"
                   onPress={handleSelectLocation}
-                  variant="outline"
+                  variant="tonal"
                   disabled={isSaving}
                 />
 
                 <AppButton
                   title="Remove Location"
+                  icon="trash-outline"
                   onPress={() => setSelectedCoordinate(null)}
-                  variant="outline"
+                  variant="outlined"
                   disabled={isSaving}
                 />
               </>
             ) : (
               <>
-                <AppText color={theme.muted} variant="caption">
+                <AppText color={theme.onSurfaceVariant} variant="caption">
                   No location selected for this memory.
                 </AppText>
 
                 <AppButton
                   title="Select Location"
+                  icon="location-outline"
                   onPress={handleSelectLocation}
-                  variant="outline"
+                  variant="tonal"
                   disabled={isSaving}
                 />
               </>
             )}
-          </View>
+          </AppCard>
 
-          <View style={styles.fieldContainer}>
-            <AppText variant="subtitle">Memory Photos</AppText>
+          <AppCard style={styles.sectionCard}>
+            <AppText variant="titleMedium">Memory Photos</AppText>
 
-            <AppText color={theme.muted} variant="caption">
+            <AppText color={theme.onSurfaceVariant} variant="caption">
               Add up to {MAX_PHOTOS} photos to this memory.
               {` ${totalPhotoCount}/${MAX_PHOTOS} selected.`}
             </AppText>
@@ -888,17 +893,19 @@ export default function MemoryFormScreen({
               <View style={styles.photoActionButton}>
                 <AppButton
                   title="Take Photo"
+                  icon="camera-outline"
                   onPress={handleTakePhoto}
-                  variant="outline"
+                  variant="outlined"
                   disabled={isPickingPhoto || isSaving}
                 />
               </View>
 
               <View style={styles.photoActionButton}>
                 <AppButton
-                  title="Choose from Gallery"
+                  title="Gallery"
+                  icon="images-outline"
                   onPress={handleChooseFromGallery}
-                  variant="outline"
+                  variant="outlined"
                   disabled={isPickingPhoto || isSaving}
                 />
               </View>
@@ -919,9 +926,15 @@ export default function MemoryFormScreen({
 
                     <Pressable
                       onPress={() => handleRemoveExistingPhoto(photo.id)}
-                      style={styles.removePhotoButton}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove photo"
+                      hitSlop={10}
+                      style={[
+                        styles.removePhotoButton,
+                        { backgroundColor: theme.error },
+                      ]}
                     >
-                      <AppText color="#FFFFFF">×</AppText>
+                      <Ionicons name="close" size={16} color="#FFFFFF" />
                     </Pressable>
                   </View>
                 ))}
@@ -935,19 +948,25 @@ export default function MemoryFormScreen({
 
                     <Pressable
                       onPress={() => handleRemoveNewPhoto(photo.key)}
-                      style={styles.removePhotoButton}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove photo"
+                      hitSlop={10}
+                      style={[
+                        styles.removePhotoButton,
+                        { backgroundColor: theme.error },
+                      ]}
                     >
-                      <AppText color="#FFFFFF">×</AppText>
+                      <Ionicons name="close" size={16} color="#FFFFFF" />
                     </Pressable>
                   </View>
                 ))}
               </View>
             ) : (
-              <AppText color={theme.muted} variant="caption">
+              <AppText color={theme.onSurfaceVariant} variant="caption">
                 No photos added yet.
               </AppText>
             )}
-          </View>
+          </AppCard>
 
           <View style={styles.buttonContainer}>
             <AppButton
@@ -958,13 +977,14 @@ export default function MemoryFormScreen({
                     ? "Update Memory"
                     : "Save Memory"
               }
+              icon="checkmark-outline"
               onPress={handleSave}
               disabled={isSaving || isPickingPhoto}
             />
 
             <AppButton
               title="Cancel"
-              variant="outline"
+              variant="outlined"
               onPress={onCancel}
               disabled={isSaving}
             />
@@ -978,14 +998,19 @@ export default function MemoryFormScreen({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    paddingHorizontal: 0,
+    paddingTop: 0,
   },
   keyboardContainer: {
     flex: 1,
   },
   content: {
-    padding: 20,
-    paddingBottom: 40,
-    gap: 20,
+    padding: 16,
+    paddingBottom: 32,
+    gap: 16,
+  },
+  headerBlock: {
+    gap: 4,
   },
   centered: {
     flex: 1,
@@ -993,22 +1018,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  fieldContainer: {
-    gap: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
+  sectionCard: {
+    gap: 12,
   },
   descriptionInput: {
-    minHeight: 120,
+    minHeight: 112,
   },
   calendarContainer: {
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 12,
     padding: 8,
   },
   calendarHeader: {
@@ -1019,8 +1037,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   calendarNavigationButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1030,6 +1049,7 @@ const styles = StyleSheet.create({
   },
   calendarCell: {
     width: "14.2857%",
+    minHeight: 44,
     aspectRatio: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -1040,12 +1060,14 @@ const styles = StyleSheet.create({
   categoryContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
+    gap: 8,
   },
   categoryChip: {
+    minHeight: 48,
+    justifyContent: "center",
     borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 16,
+    borderRadius: 24,
+    paddingHorizontal: 18,
     paddingVertical: 10,
   },
   photoActions: {
@@ -1070,25 +1092,25 @@ const styles = StyleSheet.create({
   photoPreview: {
     width: "100%",
     height: "100%",
-    borderRadius: 10,
+    borderRadius: 12,
   },
   removePhotoButton: {
     position: "absolute",
     top: 4,
     right: 4,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: "#D32F2F",
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: "center",
     justifyContent: "center",
   },
   buttonContainer: {
     gap: 12,
-    marginTop: 8,
+    marginTop: 4,
   },
   errorContainer: {
-    borderRadius: 8,
+    borderRadius: 12,
+    borderWidth: 1,
     padding: 12,
   },
 });

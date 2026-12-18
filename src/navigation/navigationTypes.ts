@@ -19,6 +19,11 @@ export type RootStackParamList = {
     memoryId: string;
   };
 
+  MemoryViewer: {
+    memoryId: string;
+    initialPhotoIndex?: number;
+  };
+
   EditMemory: {
     memoryId: string;
   };
@@ -30,4 +35,7 @@ export type RootStackParamList = {
         onSelect: (coordinate: Coordinate) => void;
       }
     | undefined;
+
+  Login: undefined;
+  Register: undefined;
 };

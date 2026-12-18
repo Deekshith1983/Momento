@@ -1,18 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, StyleSheet, View } from "react-native";
 
 import MapView, { Marker, Region } from "react-native-maps";
-
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
+import AppButton from "../../components/common/AppButton";
+import AppText from "../../components/common/AppText";
+import { useTheme } from "../../context/ThemeContext";
 import type {
   Coordinate,
   RootStackParamList,
@@ -28,6 +24,9 @@ const DEFAULT_COORDINATE: Coordinate = {
 };
 
 export default function SelectLocationScreen({ navigation, route }: Props) {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+
   const routeLatitude = route.params?.initialLatitude;
   const routeLongitude = route.params?.initialLongitude;
 
@@ -163,13 +162,21 @@ export default function SelectLocationScreen({ navigation, route }: Props) {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Choose Memory Location</Text>
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.surfaceContainer,
+            borderBottomColor: theme.outlineVariant,
+          },
+        ]}
+      >
+        <AppText variant="titleLarge">Choose Memory Location</AppText>
 
-        <Text style={styles.subtitle}>
+        <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
           Tap the map or drag the marker to select a location.
-        </Text>
+        </AppText>
       </View>
 
       {region ? (
@@ -185,7 +192,7 @@ export default function SelectLocationScreen({ navigation, route }: Props) {
           {selectedCoordinate ? (
             <Marker
               coordinate={selectedCoordinate}
-              draggable={true}
+              draggable
               title="Memory Location"
               description="Drag this marker to adjust the location."
               onDrag={(event) => {
@@ -200,60 +207,72 @@ export default function SelectLocationScreen({ navigation, route }: Props) {
           ) : null}
         </MapView>
       ) : (
-        <View style={[styles.map, styles.mapLoading]}>
-          <ActivityIndicator size="large" color="#2563EB" />
-          <Text style={styles.subtitle}>Getting your current location...</Text>
+        <View
+          style={[
+            styles.map,
+            styles.mapLoading,
+            { backgroundColor: theme.surfaceContainerLow },
+          ]}
+        >
+          <ActivityIndicator size="large" color={theme.primary} />
+          <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
+            Getting your current location...
+          </AppText>
         </View>
       )}
 
-      <View style={styles.bottomPanel}>
-        <Pressable
-          style={[
-            styles.locationButton,
-            isGettingLocation && styles.disabledButton,
-          ]}
-          onPress={handleUseCurrentLocation}
+      <View
+        style={[
+          styles.bottomPanel,
+          {
+            backgroundColor: theme.surfaceContainer,
+            borderTopColor: theme.outlineVariant,
+            paddingBottom: Math.max(insets.bottom, 16),
+          },
+        ]}
+      >
+        <AppButton
+          title={
+            isGettingLocation ? "Getting Location..." : "Use My Current Location"
+          }
+          icon="locate-outline"
+          variant="tonal"
+          onPress={() => void handleUseCurrentLocation()}
           disabled={isGettingLocation}
-        >
-          {isGettingLocation ? (
-            <ActivityIndicator color="#FFFFFF" />
+        />
+
+        <View style={styles.coordinatesBlock}>
+          <AppText variant="titleMedium">Selected Coordinates</AppText>
+
+          {selectedCoordinate ? (
+            <>
+              <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
+                Latitude: {selectedCoordinate.latitude.toFixed(6)}
+              </AppText>
+
+              <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
+                Longitude: {selectedCoordinate.longitude.toFixed(6)}
+              </AppText>
+            </>
           ) : (
-            <Text style={styles.locationButtonText}>
-              Use My Current Location
-            </Text>
+            <AppText variant="bodyMedium" color={theme.onSurfaceVariant}>
+              Tap anywhere on the map to pin a location.
+            </AppText>
           )}
-        </Pressable>
 
-        <Text style={styles.coordinateTitle}>Selected Coordinates</Text>
+          {accuracy !== null ? (
+            <AppText variant="caption" color={theme.success}>
+              GPS accuracy: approximately {Math.round(accuracy)} metres
+            </AppText>
+          ) : null}
+        </View>
 
-        {selectedCoordinate ? (
-          <>
-            <Text style={styles.coordinateText}>
-              Latitude: {selectedCoordinate.latitude.toFixed(6)}
-            </Text>
-
-            <Text style={styles.coordinateText}>
-              Longitude: {selectedCoordinate.longitude.toFixed(6)}
-            </Text>
-          </>
-        ) : null}
-
-        {accuracy !== null ? (
-          <Text style={styles.accuracyText}>
-            GPS accuracy: approximately {Math.round(accuracy)} metres
-          </Text>
-        ) : null}
-
-        <Pressable
-          style={[
-            styles.confirmButton,
-            !selectedCoordinate && styles.disabledButton,
-          ]}
+        <AppButton
+          title="Use This Location"
+          icon="checkmark-circle-outline"
           onPress={handleConfirmLocation}
           disabled={!selectedCoordinate}
-        >
-          <Text style={styles.locationButtonText}>Use This Location</Text>
-        </Pressable>
+        />
       </View>
     </View>
   );
@@ -262,21 +281,12 @@ export default function SelectLocationScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   header: {
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-  },
-  title: {
-    fontSize: 21,
-    fontWeight: "700",
-    color: "#172033",
-  },
-  subtitle: {
-    marginTop: 5,
-    fontSize: 13,
-    color: "#697386",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 4,
   },
   map: {
     flex: 1,
@@ -285,52 +295,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
-    backgroundColor: "#F3F4F6",
   },
   bottomPanel: {
-    padding: 18,
-    backgroundColor: "#FFFFFF",
+    padding: 16,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    gap: 14,
+    elevation: 6,
   },
-  locationButton: {
-    minHeight: 48,
-    borderRadius: 10,
-    backgroundColor: "#2563EB",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  confirmButton: {
-    minHeight: 48,
-    borderRadius: 10,
-    backgroundColor: "#059669",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 16,
-  },
-  disabledButton: {
-    opacity: 0.7,
-  },
-  locationButtonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  coordinateTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#172033",
-    marginBottom: 7,
-  },
-  coordinateText: {
-    fontSize: 13,
-    color: "#374151",
-    marginBottom: 4,
-  },
-  accuracyText: {
-    marginTop: 5,
-    fontSize: 12,
-    color: "#059669",
+  coordinatesBlock: {
+    gap: 4,
   },
 });

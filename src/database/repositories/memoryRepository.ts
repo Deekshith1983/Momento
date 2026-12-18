@@ -8,6 +8,7 @@ import type {
   CreateMemoryInput,
   UpdateMemoryInput,
   MemoryPhoto,
+  TimelineMemory,
 } from "../../types/memory";
 
 // Filters supported by the Timeline.
@@ -19,7 +20,7 @@ export type MemoryFilters = {
 };
 
 // Convert the database integer into a TypeScript number.
-function normalizeMemory(row: Memory): Memory {
+function normalizeMemory<T extends Memory>(row: T): T {
   return {
     ...row,
     deleted: Number(row.deleted),
@@ -126,6 +127,146 @@ export async function getAllMemories(): Promise<Memory[]> {
   );
 
   return rows.map(normalizeMemory);
+}
+
+// GET FILTERED AND SEARCHED MEMORIES WITH COVER PHOTO & PHOTO COUNT
+export async function getTimelineMemoriesPage(
+  limit: number,
+  offset: number,
+  filters?: MemoryFilters,
+): Promise<TimelineMemory[]> {
+  const db = await getDatabase();
+
+  const conditions: string[] = ["m.deleted = 0"];
+  const values: (string | number)[] = [];
+
+  if (filters?.categories && filters.categories.length > 0) {
+    const placeholders = filters.categories.map(() => "?").join(", ");
+
+    conditions.push(`m.category IN (${placeholders})`);
+    values.push(...filters.categories);
+  }
+
+  if (filters?.startDate) {
+    conditions.push("m.memory_date >= ?");
+    values.push(filters.startDate);
+  }
+
+  if (filters?.endDate) {
+    conditions.push("m.memory_date <= ?");
+    values.push(filters.endDate);
+  }
+
+  if (filters?.searchText?.trim()) {
+    const searchPattern = `%${filters.searchText.trim()}%`;
+
+    conditions.push(
+      "(m.title LIKE ? COLLATE NOCASE OR m.description LIKE ? COLLATE NOCASE)",
+    );
+
+    values.push(searchPattern, searchPattern);
+  }
+
+  values.push(limit, offset);
+
+  const rows = await db.getAllAsync<TimelineMemory>(
+    `
+      SELECT
+        m.*,
+        (
+          SELECT mp.file_path
+          FROM memory_photos mp
+          WHERE mp.memory_id = m.id AND mp.deleted = 0
+          ORDER BY mp.sort_order ASC, mp.id ASC
+          LIMIT 1
+        ) AS cover_photo_path,
+        (
+          SELECT mp.thumbnail_path
+          FROM memory_photos mp
+          WHERE mp.memory_id = m.id AND mp.deleted = 0
+          ORDER BY mp.sort_order ASC, mp.id ASC
+          LIMIT 1
+        ) AS cover_thumbnail_path,
+        (
+          SELECT COUNT(*)
+          FROM memory_photos mp
+          WHERE mp.memory_id = m.id AND mp.deleted = 0
+        ) AS photo_count
+      FROM memories m
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY m.memory_date DESC, m.created_at DESC
+      LIMIT ? OFFSET ?
+    `,
+    ...values,
+  );
+
+  return rows.map((row) => ({
+    ...normalizeMemory(row),
+    photo_count: Number(row.photo_count ?? 0),
+  }));
+}
+
+// GET LOCATED MEMORIES WITH COVER PHOTO FOR MAP SCREEN
+export async function getLocatedMemoriesWithPhotos(
+  filters?: MemoryFilters,
+): Promise<TimelineMemory[]> {
+  const db = await getDatabase();
+
+  const conditions: string[] = [
+    "m.deleted = 0",
+    "m.latitude IS NOT NULL",
+    "m.longitude IS NOT NULL",
+  ];
+  const values: (string | number)[] = [];
+
+  if (filters?.categories && filters.categories.length > 0) {
+    const placeholders = filters.categories.map(() => "?").join(", ");
+    conditions.push(`m.category IN (${placeholders})`);
+    values.push(...filters.categories);
+  }
+
+  if (filters?.searchText?.trim()) {
+    const searchPattern = `%${filters.searchText.trim()}%`;
+    conditions.push(
+      "(m.title LIKE ? COLLATE NOCASE OR m.description LIKE ? COLLATE NOCASE OR COALESCE(m.location_name, '') LIKE ? COLLATE NOCASE)",
+    );
+    values.push(searchPattern, searchPattern, searchPattern);
+  }
+
+  const rows = await db.getAllAsync<TimelineMemory>(
+    `
+      SELECT
+        m.*,
+        (
+          SELECT mp.file_path
+          FROM memory_photos mp
+          WHERE mp.memory_id = m.id AND mp.deleted = 0
+          ORDER BY mp.sort_order ASC, mp.id ASC
+          LIMIT 1
+        ) AS cover_photo_path,
+        (
+          SELECT mp.thumbnail_path
+          FROM memory_photos mp
+          WHERE mp.memory_id = m.id AND mp.deleted = 0
+          ORDER BY mp.sort_order ASC, mp.id ASC
+          LIMIT 1
+        ) AS cover_thumbnail_path,
+        (
+          SELECT COUNT(*)
+          FROM memory_photos mp
+          WHERE mp.memory_id = m.id AND mp.deleted = 0
+        ) AS photo_count
+      FROM memories m
+      WHERE ${conditions.join(" AND ")}
+      ORDER BY m.memory_date DESC, m.created_at DESC
+    `,
+    ...values,
+  );
+
+  return rows.map((row) => ({
+    ...normalizeMemory(row),
+    photo_count: Number(row.photo_count ?? 0),
+  }));
 }
 
 // GET FILTERED AND SEARCHED MEMORIES WITH PAGINATION
@@ -297,6 +438,68 @@ export async function deleteMemory(memoryId: string): Promise<boolean> {
   return true;
 }
 
+// BATCH SOFT DELETE MEMORIES (MULTI-SELECT)
+export async function deleteMemoriesBatch(memoryIds: string[]): Promise<void> {
+  if (memoryIds.length === 0) {
+    return;
+  }
+
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+
+  await db.withTransactionAsync(async () => {
+    for (const memoryId of memoryIds) {
+      await db.runAsync(
+        `
+          UPDATE memories
+          SET
+            deleted = 1,
+            updated_at = ?,
+            sync_status = 'pending'
+          WHERE id = ? AND deleted = 0
+        `,
+        now,
+        memoryId,
+      );
+
+      await enqueueSync(memoryId, "delete");
+    }
+  });
+}
+
+// BATCH UPDATE MEMORY CATEGORY (MULTI-SELECT)
+export async function updateMemoriesCategoryBatch(
+  memoryIds: string[],
+  category: MemoryCategory,
+): Promise<void> {
+  if (memoryIds.length === 0) {
+    return;
+  }
+
+  const db = await getDatabase();
+  const now = new Date().toISOString();
+
+  await db.withTransactionAsync(async () => {
+    for (const memoryId of memoryIds) {
+      await db.runAsync(
+        `
+          UPDATE memories
+          SET
+            category = ?,
+            updated_at = ?,
+            sync_status = 'pending'
+          WHERE id = ? AND deleted = 0
+        `,
+        category,
+        now,
+        memoryId,
+      );
+
+      await enqueueSync(memoryId, "update");
+    }
+  });
+}
+
 // GET ALL PHOTOS FOR A MEMORY
 export async function getMemoryPhotos(
   memoryId: string,
@@ -307,7 +510,7 @@ export async function getMemoryPhotos(
     `
       SELECT *
       FROM memory_photos
-      WHERE memory_id = ?
+      WHERE memory_id = ? AND deleted = 0
       ORDER BY sort_order ASC, id ASC
     `,
     memoryId,
@@ -319,24 +522,32 @@ export async function addMemoryPhoto(
   memoryId: string,
   filePath: string,
   sortOrder = 0,
+  thumbnailPath: string | null = null,
 ): Promise<number> {
   const db = await getDatabase();
   const now = new Date().toISOString();
+  const remoteId = Crypto.randomUUID();
 
   const result = await db.runAsync(
     `
       INSERT INTO memory_photos (
         memory_id,
         file_path,
+        thumbnail_path,
         sort_order,
-        created_at
+        created_at,
+        remote_id,
+        deleted,
+        sync_status
       )
-      VALUES (?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, 0, 'pending')
     `,
     memoryId,
     filePath,
+    thumbnailPath,
     sortOrder,
     now,
+    remoteId,
   );
 
   return result.lastInsertRowId;
@@ -345,6 +556,33 @@ export async function addMemoryPhoto(
 // REMOVE ONE PHOTO RECORD
 export async function removeMemoryPhoto(photoId: number): Promise<boolean> {
   const db = await getDatabase();
+
+  const existingPhoto = await db.getFirstAsync<MemoryPhoto>(
+    `
+      SELECT *
+      FROM memory_photos
+      WHERE id = ?
+    `,
+    photoId,
+  );
+
+  if (!existingPhoto) {
+    return false;
+  }
+
+  // If already synced with the backend, mark deleted so sync deletes it remotely too.
+  if (existingPhoto.sync_status === "synced" && existingPhoto.remote_id) {
+    const result = await db.runAsync(
+      `
+        UPDATE memory_photos
+        SET deleted = 1, sync_status = 'pending'
+        WHERE id = ?
+      `,
+      photoId,
+    );
+
+    return result.changes > 0;
+  }
 
   const result = await db.runAsync(
     `

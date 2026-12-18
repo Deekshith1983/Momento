@@ -2,6 +2,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   ReactNode,
@@ -13,6 +14,10 @@ import {
   ThemeColors,
   ThemeMode,
 } from "../constants/theme";
+
+import { getPreference, savePreference } from "../services/authTokenStorage";
+
+const THEME_PREF_KEY = "theme_mode";
 
 type ThemeContextType = {
   mode: ThemeMode;
@@ -29,8 +34,35 @@ type ThemeProviderProps = {
 export function ThemeProvider({ children }: ThemeProviderProps) {
   const [mode, setMode] = useState<ThemeMode>("light");
 
+  // Load saved theme preference when the app opens.
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadSavedTheme() {
+      try {
+        const savedMode = await getPreference(THEME_PREF_KEY);
+
+        if (isMounted && (savedMode === "light" || savedMode === "dark")) {
+          setMode(savedMode);
+        }
+      } catch (error) {
+        console.log("Unable to load theme preference:", error);
+      }
+    }
+
+    void loadSavedTheme();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const toggleTheme = useCallback(() => {
-    setMode((currentMode) => (currentMode === "light" ? "dark" : "light"));
+    setMode((currentMode) => {
+      const nextMode: ThemeMode = currentMode === "light" ? "dark" : "light";
+      void savePreference(THEME_PREF_KEY, nextMode);
+      return nextMode;
+    });
   }, []);
 
   const theme = mode === "light" ? lightTheme : darkTheme;

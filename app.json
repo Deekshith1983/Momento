@@ -14,7 +14,10 @@
       "package": "com.memorymap.app"
     },
     "plugins": [
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-image",
+      "expo-font"
     ]
   }
 }

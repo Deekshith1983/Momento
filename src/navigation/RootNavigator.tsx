@@ -7,8 +7,11 @@ import { RootStackParamList } from "./navigationTypes";
 import TabNavigator from "./TabNavigator";
 
 import MemoryDetailsScreen from "../screens/memory/MemoryDetailsScreen";
+import MemoryViewerScreen from "../screens/memory/MemoryViewerScreen";
 import EditMemoryScreen from "../screens/memory/EditMemoryScreen";
 import SelectLocationScreen from "../screens/location/SelectLocationScreen";
+import LoginScreen from "../screens/auth/LoginScreen";
+import RegisterScreen from "../screens/auth/RegisterScreen";
 
 import { useTheme } from "../context/ThemeContext";
 
@@ -21,13 +24,15 @@ export default function RootNavigator() {
     <Stack.Navigator
       screenOptions={{
         headerStyle: {
-          backgroundColor: theme.surface,
+          backgroundColor: theme.surfaceContainer,
         },
 
-        headerTintColor: theme.text,
+        headerTintColor: theme.onSurface,
+        headerShadowVisible: false,
 
         headerTitleStyle: {
-          fontWeight: "700",
+          fontWeight: "600",
+          fontSize: 20,
         },
 
         contentStyle: {
@@ -52,6 +57,16 @@ export default function RootNavigator() {
       />
 
       <Stack.Screen
+        name="MemoryViewer"
+        component={MemoryViewerScreen}
+        options={{
+          headerShown: false,
+          presentation: "transparentModal",
+          animation: "fade",
+        }}
+      />
+
+      <Stack.Screen
         name="EditMemory"
         component={EditMemoryScreen}
         options={{
@@ -64,6 +79,22 @@ export default function RootNavigator() {
         component={SelectLocationScreen}
         options={{
           title: "Select Location",
+        }}
+      />
+
+      <Stack.Screen
+        name="Login"
+        component={LoginScreen}
+        options={{
+          title: "Log In",
+        }}
+      />
+
+      <Stack.Screen
+        name="Register"
+        component={RegisterScreen}
+        options={{
+          title: "Create Account",
         }}
       />
     </Stack.Navigator>

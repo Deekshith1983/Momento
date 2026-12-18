@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
 export async function migrateDatabase(db: SQLiteDatabase) {
-  const DATABASE_VERSION = 1;
+  const DATABASE_VERSION = 3;
 
   const result = await db.getFirstAsync<{
     user_version: number;
@@ -119,6 +119,67 @@ export async function migrateDatabase(db: SQLiteDatabase) {
       `);
 
       currentVersion = 1;
+    }
+
+    // Version 2: add photo sync tracking columns and queue error message column.
+    if (currentVersion < 2) {
+      const photoColumns = await db.getAllAsync<{ name: string }>(
+        "PRAGMA table_info(memory_photos)",
+      );
+      const photoColumnNames = new Set(photoColumns.map((col) => col.name));
+
+      if (!photoColumnNames.has("remote_id")) {
+        await db.execAsync(
+          "ALTER TABLE memory_photos ADD COLUMN remote_id TEXT",
+        );
+      }
+
+      if (!photoColumnNames.has("deleted")) {
+        await db.execAsync(
+          "ALTER TABLE memory_photos ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0",
+        );
+      }
+
+      if (!photoColumnNames.has("sync_status")) {
+        await db.execAsync(
+          "ALTER TABLE memory_photos ADD COLUMN sync_status TEXT NOT NULL DEFAULT 'pending'",
+        );
+      }
+
+      const queueColumns = await db.getAllAsync<{ name: string }>(
+        "PRAGMA table_info(sync_queue)",
+      );
+      const queueColumnNames = new Set(queueColumns.map((col) => col.name));
+
+      if (!queueColumnNames.has("error_message")) {
+        await db.execAsync(
+          "ALTER TABLE sync_queue ADD COLUMN error_message TEXT",
+        );
+      }
+
+      await db.execAsync(`
+        CREATE INDEX IF NOT EXISTS
+          idx_memory_photos_remote_id
+        ON memory_photos(remote_id);
+      `);
+
+      currentVersion = 2;
+    }
+
+    // Version 3: add cached thumbnail_path for fast photo-grid rendering.
+    if (currentVersion < 3) {
+      const photoColumns = await db.getAllAsync<{ name: string }>(
+        "PRAGMA table_info(memory_photos)",
+      );
+      const photoColumnNames = new Set(photoColumns.map((col) => col.name));
+
+      if (!photoColumnNames.has("thumbnail_path")) {
+        await db.execAsync(
+          "ALTER TABLE memory_photos ADD COLUMN thumbnail_path TEXT",
+        );
+      }
+
+      currentVersion = 3;
     }
 
     await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);

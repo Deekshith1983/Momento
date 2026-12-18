@@ -7,19 +7,32 @@ import { useTheme } from "../../context/ThemeContext";
 type AppCardProps = {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  variant?: "elevated" | "outlined" | "filled";
 };
 
-export default function AppCard({ children, style }: AppCardProps) {
+export default function AppCard({
+  children,
+  style,
+  variant = "elevated",
+}: AppCardProps) {
   const { theme } = useTheme();
+
+  const backgroundColor =
+    variant === "filled"
+      ? theme.surfaceContainer
+      : variant === "outlined"
+        ? theme.surface
+        : theme.surfaceContainerLow;
 
   return (
     <View
       style={[
         styles.card,
         {
-          backgroundColor: theme.card,
-          borderColor: theme.border,
+          backgroundColor,
+          borderColor: theme.outlineVariant,
         },
+        variant === "elevated" && styles.elevated,
         style,
       ]}
     >
@@ -30,15 +43,15 @@ export default function AppCard({ children, style }: AppCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    padding: 18,
+    padding: 16,
     borderRadius: 16,
     borderWidth: 1,
-
+  },
+  elevated: {
     ...Platform.select({
       android: {
         elevation: 2,
       },
-
       ios: {
         shadowColor: "#000000",
         shadowOffset: {
